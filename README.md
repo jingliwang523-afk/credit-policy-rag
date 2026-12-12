@@ -16,6 +16,7 @@
 | Postgres + pgvector | ✅ 已起（`docker compose up -d postgres`） | — |
 | **4 份 PDF 语料** | ⏳ **等提供**，放到 `data/docs/` | 不提供则无法产出真实 Hit@5 / 正确率 |
 | **DeepSeek + SiliconFlow Key** | ⏳ **等提供**，填 `.env` | 不提供则只能跑 `stub` 模式，指标无意义 |
+| 真实模式自检 | ✅ `./scripts/verify-real.sh`（6 项检查，防止误用 stub 演示） | — |
 | 20 条评测的 gold 条号 | ⏳ 目前走「关键词代理」口径 | 补上 `gold_articles` 后 Hit@5 才是严格口径 |
 
 在真实语料到位前，可以用**合成语料**把整条链路跑一遍（见 §2.1），验证的是工程正确性，不是效果。
@@ -113,12 +114,20 @@ vi .env     # DEEPSEEK_API_KEY / EMBEDDING_API_KEY；RAG_*_MODE=openai-compat
 # 3) 起服务（也可以 docker compose up -d）
 ./mvnw -DskipTests package && java -jar target/credit-policy-rag-1.0.0.jar
 
-# 4) 导入 + 抽检 + 评测
+# 4) 导入（先导 1 份、人工抽查切分，再批量）
 ./scripts/import.sh
 ./scripts/ask.sh '商用房抵押的折算率是多少？'
-./scripts/eval.sh
-cat eval/report.md
+
+# 5) 真实模式自检 —— 演示前必跑，防止误把 stub 当真实
+./scripts/verify-real.sh
+
+# 6) 评测
+./scripts/eval.sh && cat eval/report.md
 ```
+
+`verify-real.sh` 的 6 项检查：Key 非空 → 两个 mode 都是 `openai-compat` →
+端到端延迟 ≥300ms（假模型是 1~3ms，这是最快的破绽）→ token/成本 >0 →
+条款块 ≥250 → 引用可溯源。任何一项 ❌ 都说明你现在拿不出真指标。
 
 ### 2.3 路线 C：一条命令起全套
 
@@ -217,9 +226,11 @@ docker exec rag-postgres psql -U rag -d rag -c \
 3. **表格的条号归属按物理位置**：表格挂在它上方最近的那条上。如果表格排在章末而引导句在前面几条，
    归属会偏后一条——图省事，v1.1 再说。
 4. **旋转页面未做校正**：`getMediaBox` 角度不为 0 的页面坐标可能错位。
-5. **查询与文档的向量不对称**：文档侧嵌入「章+条号+原文」，查询侧只有问题。
+5. **stub 模式的存在本身就是风险**：它让「链路通」和「效果真」看起来一样。
+   已加三重防线——启动警告横幅、`/api/health` 的 mode 字段、`verify-real.sh` 自检。
+6. **查询与文档的向量不对称**：文档侧嵌入「章+条号+原文」，查询侧只有问题。
    这是有意的（让向量带层级上下文），但对短问题略不利，属于 v1.1 可调项。
-6. **多栏排版**：按 y 排序对双栏 PDF 会串栏，需要列聚类，本期没做。
+7. **多栏排版**：按 y 排序对双栏 PDF 会串栏，需要列聚类，本期没做。
 
 按 PRD §3.2 明确**没有**做：BM25 混合检索、Rerank、版本时效过滤、拒答阈值、多轮、流式、前端、权限、公网部署。
 
@@ -265,6 +276,7 @@ PDF 文字层里本来就含表格的字，pdfplumber 抽一遍、PDFBox 又抽�
 ├── scripts/
 │   ├── bootstrap.sh              # 首次准备
 │   ├── import.sh  ask.sh  eval.sh
+│   ├── verify-real.sh            # 真实模式自检（防 stub 演示事故）
 │   ├── tables_extract.py         # pdfplumber 表格旁路
 │   └── dev/make_sample_corpus.py # 合成语料（仅冒烟）
 ├── src/main/java/com/wjl/rag/

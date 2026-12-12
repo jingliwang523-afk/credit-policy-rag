@@ -14,5 +14,8 @@ public record ChatResponse(String answer,
                            long latencyMs,
                            double confidence,
                            boolean degraded,
-                           List<Long> retrievedIds) {
+                           List<Long> retrievedIds,
+                           double cost,
+                           int promptTokens,
+                           int completionTokens) {
 }

@@ -29,6 +29,7 @@ public class ChatController {
                 : result.candidates().stream().map(RetrievedClause::id).toList();
         // 注意：答案里的 latencyMs 只算生成阶段，这里返回端到端耗时更贴近用户体感
         return new ChatResponse(result.answer(), result.citations(),
-                result.latencyMs(), result.confidence(), result.degraded(), retrievedIds);
+                result.latencyMs(), result.confidence(), result.degraded(), retrievedIds,
+                result.cost(), result.promptTokens(), result.completionTokens());
     }
 }
