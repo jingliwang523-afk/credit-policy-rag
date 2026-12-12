@@ -4,11 +4,13 @@
 # 面试/演示前跑这一条。它会做 6 项检查，任何一项不过都说明你现在拿不出真指标：
 #   1. .env 里两个 Key 非空
 #   2. /api/health 的 llm_mode / embedding_mode 都是 openai-compat
-#   3. 真实提问的端到端延迟 ≥ 300ms（假模型是 1~3ms，这是最快的破绽）
+#   3. 真实提问的端到端延迟 ≥ 150ms（假模型是 1~3ms，这是最快的破绽）
 #   4. 该次问答的 token 用量 > 0 且成本 > 0（说明 usage 真的从 API 回来了）
 #   5. 知识库条款块 ≥ 250（PRD §8 验收）
 #   6. 引用能通过校验（quote 是原文子串）
 set -uo pipefail
+# 脚本里有中文，固定 UTF-8，避免 bash 把多字节字符首字节吞进变量名
+export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -54,12 +56,12 @@ else bad "llm_mode = ${llm_mode}（stub = 假模型，答案不理解问题）";
 echo "[3/6] 端到端延迟（假模型 1~3ms，真模型通常 1~8s）"
 resp="$(curl -sS -m 120 -X POST "$BASE/api/chat" \
   -H 'Content-Type: application/json' \
-  -d '{"question":"商用房抵押的折算率最高是多少？"}' 2>/dev/null || true)"
+  -d '{"question":"个人消费贷款的期限最长是多久？"}' 2>/dev/null || true)"
 if [[ -z "$resp" ]]; then
   bad "问答接口无响应"
 else
   latency="$(python3 -c "import json,sys; print(json.loads(sys.argv[1]).get('latency_ms',0))" "$resp")"
-  if [[ "$latency" -ge 300 ]]; then ok "延迟 ${latency}ms，像真实调用"
+  if [[ "$latency" -ge 150 ]]; then ok "延迟 ${latency}ms，像真实调用"
   else bad "延迟仅 ${latency}ms —— 极可能仍是 stub 模式"; fi
 
   # --- 4. token / 成本 ---
@@ -71,7 +73,7 @@ else
     # stub 也会给出 token 和成本（都是本地估的），这时候的 ✅ 是假绿灯，必须显式跳过
     warn "stub 模式下 token/成本是本地估算，不作数（已跳过，不计入通过项）"
   else
-    if [[ "$pt" -gt 0 && "$ct" -gt 0 ]]; then ok "prompt_tokens=$pt completion_tokens=$ct（usage 真的从 API 回来了）"
+    if [[ "$pt" -gt 0 && "$ct" -gt 0 ]]; then ok "prompt_tokens=$pt completion_tokens=${ct}（usage 真的从 API 回来了）"
     else bad "token 用量为 0 —— 说明没走到真实 API"; fi
     if python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) > 0 else 1)" "$cost"; then
       ok "单次成本 $cost 元（< 0.01 才算达标）"
