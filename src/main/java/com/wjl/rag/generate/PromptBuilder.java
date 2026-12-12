@@ -33,9 +33,9 @@ public class PromptBuilder {
             3. citations[].clause_id 只能取给定条款的编号，不得引用未给出的条款。
             4. 若给定条款中没有能回答问题的内容，answer 固定为「知识库中未找到明确依据」，
                citations 返回空数组 []。
-            5. 只输出一个 JSON 对象，不要 markdown 代码块，不要任何解释性文字。
+            5. 只输出一个 json 对象，不要 markdown 代码块，不要任何解释性文字。
 
-            输出 JSON 结构：
+            输出 json 结构：
             {"answer":"...","citations":[{"clause_id":215,"quote":"..."}],"confidence":0.0}
             """;
 

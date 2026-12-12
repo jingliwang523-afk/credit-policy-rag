@@ -1,0 +1,2 @@
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+com.wjl.rag.infra.RagFailureAnalyzer

@@ -168,6 +168,17 @@ curl localhost:8080/api/health
 
 Swagger UI：<http://localhost:8080/swagger-ui.html>
 
+### 2.4 切换运行模式
+
+```bash
+./scripts/set-mode.sh cloud    # DeepSeek + SiliconFlow（开发期）
+./scripts/set-mode.sh ollama   # DeepSeek + 本地 bge-m3（演示期，断网也能跑）
+./scripts/set-mode.sh stub     # 双假模型（仅联调）
+```
+
+演示前切 `ollama` 的理由（技术选型 §2.2 建议过）：面试最怕网络抖和限流。
+本地跑慢一点，但不会在关键时刻挂。切完记得跑 `verify-real.sh`。
+
 ---
 
 ## 4. 评测（F6）
@@ -277,6 +288,8 @@ PDF 文字层里本来就含表格的字，pdfplumber 抽一遍、PDFBox 又抽�
 │   ├── bootstrap.sh              # 首次准备
 │   ├── import.sh  ask.sh  eval.sh
 │   ├── verify-real.sh            # 真实模式自检（防 stub 演示事故）
+│   ├── set-mode.sh               # 切换 cloud / ollama / stub
+│   ├── check-corpus.py           # 语料预检（扫描件/乱码/条数/断号）
 │   ├── tables_extract.py         # pdfplumber 表格旁路
 │   └── dev/make_sample_corpus.py # 合成语料（仅冒烟）
 ├── src/main/java/com/wjl/rag/
