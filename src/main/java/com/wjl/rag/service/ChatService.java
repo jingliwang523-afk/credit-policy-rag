@@ -51,7 +51,7 @@ public class ChatService {
         long started = System.currentTimeMillis();
         float[] queryVector = embeddingModel.embed(question);
         long embedded = System.currentTimeMillis();
-        List<RetrievedClause> candidates = retriever.retrieve(queryVector, null);
+        List<RetrievedClause> candidates = retriever.retrieve(question, queryVector, null);
         long retrieved = System.currentTimeMillis();
 
         AnswerResult result = generator.generate(question, candidates);

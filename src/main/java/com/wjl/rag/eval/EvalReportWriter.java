@@ -44,8 +44,8 @@ public class EvalReportWriter {
         String nl = System.lineSeparator();
         StringBuilder sb = new StringBuilder();
         sb.append(nl).append("================ 授信政策 RAG · 评测结果 ================").append(nl);
-        sb.append(String.format(Locale.ROOT, "语料 %d 块 | top-%d | max-chars=%d%n",
-                r.clauseCount(), r.topK(), r.chunkMaxChars()));
+        sb.append(String.format(Locale.ROOT, "语料 %d 块 | top-%d | 检索=%s | max-chars=%d%n",
+                r.clauseCount(), r.topK(), r.hybrid() ? "向量+BM25(RRF)" : "纯向量", r.chunkMaxChars()));
         sb.append(String.format(Locale.ROOT, "LLM %s/%s | Embedding %s/%s%n",
                 r.llmMode(), r.llmModel(), r.embeddingMode(), r.embeddingModel()));
         sb.append("-------------------------------------------------------").append(nl);
@@ -84,7 +84,9 @@ public class EvalReportWriter {
         sb.append("## 0. 本次跑批的参数\n\n");
         sb.append("| 项 | 值 |\n|---|---|\n");
         sb.append("| 语料规模 | ").append(r.clauseCount()).append(" 个条款块 |\n");
-        sb.append("| 检索 | top-").append(r.topK()).append("，pgvector 余弦 |\n");
+        sb.append("| 检索 | top-").append(r.topK()).append("，")
+                .append(r.hybrid() ? "pgvector 余弦 + BM25，RRF 融合（k=60）" : "pgvector 余弦（纯向量）")
+                .append(" |\n");
         sb.append("| 切分 | max-chars=").append(r.chunkMaxChars()).append(" |\n");
         sb.append("| LLM | ").append(r.llmMode()).append(" / ").append(r.llmModel()).append(" |\n");
         sb.append("| Embedding | ").append(r.embeddingMode()).append(" / ")

@@ -194,7 +194,8 @@ public class EvalRunner {
                 clauseCount, props.getRetrieve().getTopK(),
                 props.getLlm().getMode(), props.getEmbedding().getMode(),
                 props.getLlm().getModel(), props.getEmbedding().getModel(),
-                props.getChunk().getMaxChars(), results);
+                props.getChunk().getMaxChars(),
+                props.getRetrieve().getHybrid().isEnabled(), results);
     }
 
     private List<EvalCase> loadCases() {

@@ -62,12 +62,30 @@ public class RagProperties {
 
     public static class Retrieve {
         private int topK = 5;
-        /** 相似度下限，低于该值不进 prompt；0 表示不过滤（本期默认不过滤，见 PRD §3.2 拒答阈值） */
+        /** 相似度下限（仅纯向量模式生效）；0 表示不过滤 */
         private double minScore = 0.0;
+        private Hybrid hybrid = new Hybrid();
         public int getTopK() { return topK; }
         public void setTopK(int topK) { this.topK = topK; }
         public double getMinScore() { return minScore; }
         public void setMinScore(double minScore) { this.minScore = minScore; }
+        public Hybrid getHybrid() { return hybrid; }
+        public void setHybrid(Hybrid hybrid) { this.hybrid = hybrid; }
+
+        /** BM25 + 向量混合检索（v1.1） */
+        public static class Hybrid {
+            private boolean enabled = true;
+            /** 每路先召回多少条，再融合 */
+            private int candidates = 20;
+            /** RRF 的 k，原论文经验值 60 */
+            private int rrfK = 60;
+            public boolean isEnabled() { return enabled; }
+            public void setEnabled(boolean enabled) { this.enabled = enabled; }
+            public int getCandidates() { return candidates; }
+            public void setCandidates(int candidates) { this.candidates = candidates; }
+            public int getRrfK() { return rrfK; }
+            public void setRrfK(int rrfK) { this.rrfK = rrfK; }
+        }
     }
 
     public static class Prompt {

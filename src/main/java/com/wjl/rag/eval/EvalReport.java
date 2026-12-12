@@ -35,5 +35,6 @@ public record EvalReport(int total,
                          String llmModel,
                          String embeddingModel,
                          int chunkMaxChars,
+                         boolean hybrid,
                          List<CaseResult> cases) {
 }

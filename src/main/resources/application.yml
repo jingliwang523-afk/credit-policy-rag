@@ -50,8 +50,13 @@ rag:
     min-chars: 4
   retrieve:
     top-k: 5
-    # 相似度下限：低于该值的候选不进入 prompt（0 表示不过滤）
+    # 相似度下限（仅纯向量模式生效；0 表示不过滤）
     min-score: 0.0
+    hybrid:
+      # v1.1：BM25 + 向量，RRF 融合。关掉它可用于做「有/无 BM25」的对照实验
+      enabled: ${HYBRID_ENABLED:true}
+      candidates: 20
+      rrf-k: 60
   prompt:
     max-context-chars: 4000
   llm:

@@ -41,6 +41,7 @@ public class IngestService {
     private final ClauseRepository clauseRepository;
     private final EmbeddingModel embeddingModel;
     private final EmbeddingGuard embeddingGuard;
+    private final com.wjl.rag.retrieve.Bm25Index bm25Index;
     private final com.wjl.rag.infra.RagProperties props;
 
     public IngestService(PdfParser pdfParser,
@@ -51,6 +52,7 @@ public class IngestService {
                          ClauseRepository clauseRepository,
                          EmbeddingModel embeddingModel,
                          EmbeddingGuard embeddingGuard,
+                         com.wjl.rag.retrieve.Bm25Index bm25Index,
                          com.wjl.rag.infra.RagProperties props) {
         this.pdfParser = pdfParser;
         this.tableExtractor = tableExtractor;
@@ -60,6 +62,7 @@ public class IngestService {
         this.clauseRepository = clauseRepository;
         this.embeddingModel = embeddingModel;
         this.embeddingGuard = embeddingGuard;
+        this.bm25Index = bm25Index;
         this.props = props;
     }
 
@@ -130,6 +133,8 @@ public class IngestService {
         int removed = clauseRepository.deleteFrom(docId, blocks.size() + 1);
         // 记录这批向量是谁生成的，供查询前校验（换 embedding 不同源时直接失败）
         embeddingGuard.stamp();
+        // BM25 是内存索引，导入后必须重建，否则检索用的是旧语料
+        bm25Index.rebuild();
 
         long tablesCount = blocks.stream().filter(ClauseBlock::table).count();
         log.info("导入 {}：{} 页 → {} 块（表格 {}，清理尾部 {}），耗时 {}ms",
