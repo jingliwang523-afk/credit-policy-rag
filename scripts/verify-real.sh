@@ -13,7 +13,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 if [[ -f .env ]]; then set -a; . ./.env; set +a; fi
-BASE="${BASE_URL:-http://localhost:8080}"
+BASE="${BASE_URL:-http://localhost:${SERVER_PORT:-8080}}"
 
 PASS=0; FAIL=0
 ok()  { printf '  \033[32m✅ %s\033[0m\n' "$1"; PASS=$((PASS+1)); }
