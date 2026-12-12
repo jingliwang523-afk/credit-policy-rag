@@ -44,6 +44,26 @@ public class TextSanitizer {
 
     private static final Pattern TOC_TITLE = Pattern.compile("^\\s*目\\s*录\\s*$");
 
+    /* ------------------------------------------------------------------
+       浏览器「打印成 PDF」的三类垃圾。真实语料里全都踩到了：
+       把制度网页 Ctrl+P 存成 PDF，会在每页首尾留下打印页眉、页脚 URL 和网站版权。
+       这些行不是页码（页码有独立规则），靠「重复」也删不掉——页脚每页的 N/M 不同，
+       而页眉那一行长过 60 字，会绕过页眉长度阈值。
+       不显式清掉，它们会粘在每页最后一条的末尾，直接把引用文本污染掉。
+       ------------------------------------------------------------------ */
+
+    /** Chrome 打印页眉：{@code 2026/12/12 22:59 银监会关于印发…的通知} */
+    private static final Pattern PRINT_HEADER = Pattern.compile("^\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}\\s+\\d{1,2}:\\d{2}");
+
+    /** 打印页脚 URL：{@code https://www.xxx.gov.cn/art/… 3/5} */
+    private static final Pattern PRINT_FOOTER_URL = Pattern.compile("^https?://\\S+");
+
+    /** 网页残留：版权、备案号、导航、单独一根竖线 */
+    private static final Pattern WEB_JUNK = Pattern.compile(
+            "^[（(]?\\s*(版权所有|备案号|关于我们|网站地图|网站首页|主办单位|技术支持|扫一扫|分享到|信息来源).*");
+
+    private static final Pattern LONE_SEPARATOR = Pattern.compile("^[|｜丨/\\\\]+$");
+
     /** 每页取首尾各几行参与页眉页脚判定 */
     private static final int EDGE_LINES = 2;
 
@@ -86,7 +106,11 @@ public class TextSanitizer {
             }
             String t = line.text();
             if (PAGE_NUMBER.matcher(t).matches() || TOC_TITLE.matcher(t).matches()
-                    || TOC_ENTRY.matcher(t).matches()) {
+                    || TOC_ENTRY.matcher(t).matches()
+                    || PRINT_HEADER.matcher(t).find()
+                    || PRINT_FOOTER_URL.matcher(t).find()
+                    || WEB_JUNK.matcher(t).find()
+                    || LONE_SEPARATOR.matcher(t).matches()) {
                 dropped++;
                 continue;
             }

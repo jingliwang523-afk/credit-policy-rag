@@ -42,13 +42,32 @@ def _clean_cell(v):
 
 
 def _looks_like_junk(rows):
-    """过滤装饰性伪表格：空表、单格表、超短表。"""
+    """
+    过滤装饰性伪表格。
+
+    真实语料里踩到的坑：网页打印出来的 PDF，pdfplumber 会把**导航栏**和**页脚**
+    当成表格检出来——比如「首页 新闻资讯 鑫锋党建」和「版权所有：… 备案号：…」。
+    这类伪表格有两个稳定特征：列数只有 1（内容都是一整块文字）、或非空格子太少。
+    """
+    if not rows:
+        return True
     flat = [c for row in rows for c in row if c]
     if not flat:
         return True
-    if len(rows) < 2 and len(flat) < 3:
+    # 列数：取所有行里最宽的一行
+    ncols = max((len(row) for row in rows), default=0)
+    if ncols < 2:
         return True
-    if sum(len(c) for c in flat) < 8:
+    # 真正有内容的格子太少 → 是版面元素不是表格
+    if len(flat) < 2:
+        return True
+    if len(rows) < 2:
+        return True
+    if sum(len(c) for c in flat) < 12:
+        return True
+    # 正文表格不会全是导航/版权字样
+    junk_words = ("首页", "版权所有", "备案号", "网站地图", "关于我们", "分享到")
+    if all(any(w in c for w in junk_words) for c in flat):
         return True
     return False
 

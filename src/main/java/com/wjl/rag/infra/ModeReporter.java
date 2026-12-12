@@ -2,6 +2,7 @@ package com.wjl.rag.infra;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.wjl.rag.ingest.EmbeddingGuard;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -20,15 +21,20 @@ public class ModeReporter implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(ModeReporter.class);
 
     private final RagProperties props;
+    private final EmbeddingGuard embeddingGuard;
 
-    public ModeReporter(RagProperties props) {
+    public ModeReporter(RagProperties props, EmbeddingGuard embeddingGuard) {
         this.props = props;
+        this.embeddingGuard = embeddingGuard;
     }
 
     @Override
     public void run(ApplicationArguments args) {
         String llm = props.getLlm().getMode();
         String embedding = props.getEmbedding().getMode();
+        // 启动即校验向量指纹：换 embedding 而没重新入库，是静默失败，必须在这里挡住
+        embeddingGuard.verify();
+
         boolean stubLlm = "stub".equalsIgnoreCase(llm);
         boolean stubEmbedding = "stub".equalsIgnoreCase(embedding);
 

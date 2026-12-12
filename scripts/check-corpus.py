@@ -20,6 +20,7 @@
 import os
 import re
 import sys
+import unicodedata
 
 try:
     import pdfplumber
@@ -35,6 +36,22 @@ RADICAL = re.compile(r"[\u2e80-\u2fdf\uf900-\ufaff]")
 # 私用区 / 替换符：字体编码坏了才会出现
 BROKEN = re.compile(r"[\ue000-\uf8ff\ufffd]")
 ALLOWED_PUNCT = set("，。、；：？！（）《》〈〉“”‘’—…·％%.,;:?!()[]{}<>\"'-_/\\|=+*#@&$~`\n\r\t ")
+
+
+def fix_compat(text):
+    """把康熙部首 / CJK 兼容汉字修回统一汉字。
+
+    必须和 Java 侧 TextNormalizer.fixCjkCompatibility 保持一致，
+    否则预检会低估条数——踩过：同一份 PDF，预检报 6 条，实际 40 条。
+    """
+    out = []
+    for ch in text:
+        code = ord(ch)
+        if 0x2E80 <= code <= 0x2FDF or 0xF900 <= code <= 0xFAFF:
+            out.append(unicodedata.normalize("NFKC", ch))
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def cjk_numeral(n):
@@ -85,7 +102,7 @@ def analyze(path):
     out["broken"] = len(BROKEN.findall(text))
 
     numbers = []
-    for line in text.splitlines():
+    for line in fix_compat(text).splitlines():
         m = ARTICLE.match(line)
         if m:
             n = cjk_numeral(m.group(1))

@@ -29,6 +29,10 @@ public class RagFailureAnalyzer extends AbstractFailureAnalyzer<RagException> {
                     在 .env 里填 EMBEDDING_API_KEY（cloud.siliconflow.cn 注册，bge-m3 有免费额度）。
                     或者执行 ./scripts/set-mode.sh ollama 改用本地 bge-m3；
                     也可以 ./scripts/set-mode.sh stub 先验证工程链路。""";
+            case "EMBEDDING_MISMATCH" -> """
+                    库里的向量是另一套 embedding 生成的。两条路：
+                      ./scripts/reset.sh                    清库后重新导入（推荐）
+                      或者把 .env 的 EMBEDDING_* 改回原来那套配置""";
             default -> "查看上方日志中 com.wjl.rag 的 DEBUG 输出定位问题。";
         };
     }

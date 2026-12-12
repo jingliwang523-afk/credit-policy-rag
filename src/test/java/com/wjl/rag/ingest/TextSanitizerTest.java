@@ -79,4 +79,31 @@ class TextSanitizerTest {
         TextSanitizer.Result result = new TextSanitizer().sanitize(lines, 3);
         assertThat(result.lines()).hasSize(9);
     }
+
+    @Test
+    @DisplayName("浏览器打印成 PDF 的页眉/页脚 URL/版权尾被清掉（真实语料踩到过）")
+    void dropsPrintToPdfArtifacts() {
+        List<RawLine> lines = new ArrayList<>();
+        for (int p = 1; p <= 3; p++) {
+            lines.add(line(p, 30, "2026/12/12 22:59 国家文件 银监会关于印发商业银行押品管理指引的通知"));
+            lines.add(line(p, 60, "第" + p + "条 这是正文，不能被删。"));
+            lines.add(line(p, 90, "补充说明文字。"));
+            lines.add(line(p, 120, "再补一句正文。"));
+            lines.add(line(p, 150, "最后一行正文。"));
+            lines.add(line(p, 800, "https://www.jsjrb.gov.cn/art/2017/5/9/art_34_25403.html " + p + "/3"));
+        }
+        lines.add(line(3, 760, "版权所有：中共江苏省委金融委员会办公室"));
+        lines.add(line(3, 770, "备案号：苏ICP备2022044132号"));
+        lines.add(line(3, 780, "|"));
+
+        TextSanitizer.Result result = new TextSanitizer().sanitize(lines, 3);
+        List<String> kept = result.lines().stream().map(RawLine::text).toList();
+
+        assertThat(kept).noneSatisfy(t -> assertThat(t).contains("2026/12/12"));
+        assertThat(kept).noneSatisfy(t -> assertThat(t).contains("https://"));
+        assertThat(kept).noneSatisfy(t -> assertThat(t).contains("版权所有"));
+        assertThat(kept).noneSatisfy(t -> assertThat(t).contains("备案号"));
+        assertThat(kept).doesNotContain("|");
+        assertThat(kept).contains("第1条 这是正文，不能被删。", "第3条 这是正文，不能被删。");
+    }
 }

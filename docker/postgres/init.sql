@@ -48,3 +48,12 @@ CREATE TABLE IF NOT EXISTS qa_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_qa_log_created ON qa_log (created_at DESC);
+
+-- 向量指纹：记录当前库里的向量是哪套模型/模式生成的。
+-- 为什么要这张表：换 embedding 模型（甚至只是 SiliconFlow→Ollama 的同名 bge-m3）
+-- 维度不变、代码不报错，但向量空间完全不同，检索会静默变差。这条记录用来把静默失败变成启动报错。
+CREATE TABLE IF NOT EXISTS kb_meta (
+    key         VARCHAR(64) PRIMARY KEY,
+    value       TEXT,
+    updated_at  TIMESTAMPTZ DEFAULT now()
+);

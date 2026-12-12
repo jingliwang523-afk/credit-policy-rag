@@ -40,6 +40,7 @@ public class IngestService {
     private final DocumentRepository documentRepository;
     private final ClauseRepository clauseRepository;
     private final EmbeddingModel embeddingModel;
+    private final EmbeddingGuard embeddingGuard;
     private final com.wjl.rag.infra.RagProperties props;
 
     public IngestService(PdfParser pdfParser,
@@ -49,6 +50,7 @@ public class IngestService {
                          DocumentRepository documentRepository,
                          ClauseRepository clauseRepository,
                          EmbeddingModel embeddingModel,
+                         EmbeddingGuard embeddingGuard,
                          com.wjl.rag.infra.RagProperties props) {
         this.pdfParser = pdfParser;
         this.tableExtractor = tableExtractor;
@@ -57,6 +59,7 @@ public class IngestService {
         this.documentRepository = documentRepository;
         this.clauseRepository = clauseRepository;
         this.embeddingModel = embeddingModel;
+        this.embeddingGuard = embeddingGuard;
         this.props = props;
     }
 
@@ -125,6 +128,8 @@ public class IngestService {
         long[] ids = clauseRepository.upsertAll(docId, blocks, vectors);
         clauseRepository.linkParents(ids, blocks);
         int removed = clauseRepository.deleteFrom(docId, blocks.size() + 1);
+        // 记录这批向量是谁生成的，供查询前校验（换 embedding 不同源时直接失败）
+        embeddingGuard.stamp();
 
         long tablesCount = blocks.stream().filter(ClauseBlock::table).count();
         log.info("导入 {}：{} 页 → {} 块（表格 {}，清理尾部 {}），耗时 {}ms",
