@@ -12,7 +12,7 @@
 
 | 依赖 | 状态 | 影响 |
 |---|---|---|
-| 代码（F1–F6 全链路） | ✅ 已完成，24 个单测通过 | — |
+| 代码（F1–F6 全链路） | ✅ 已完成，27 个单测通过 | — |
 | Postgres + pgvector | ✅ 已起（`docker compose up -d postgres`） | — |
 | **4 份 PDF 语料** | ⏳ **等提供**，放到 `data/docs/` | 不提供则无法产出真实 Hit@5 / 正确率 |
 | **DeepSeek + SiliconFlow Key** | ⏳ **等提供**，填 `.env` | 不提供则只能跑 `stub` 模式，指标无意义 |
@@ -126,7 +126,15 @@ cat eval/report.md
 cp .env.example .env && vi .env      # 填 Key
 docker compose up -d                 # postgres + app
 curl -X POST localhost:8080/api/documents/import -d '{"dir":"/data/docs"}' -H 'Content-Type: application/json'
+
+# 评测在容器里跑（产物写到挂载出来的 ./eval）
+docker compose run --rm app --run-eval --spring.main.web-application-type=none
 ```
+
+> 镜像已实测可构建、可跑通导入与表格抽取（容器内 `/usr/bin/python3` + pdfplumber 0.11.8）。
+> 注意：本机沙箱限制下 `docker compose build`（buildx）会被拦住，
+> 我是用 `DOCKER_BUILDKIT=0 docker build -t rag-app:local -f docker/Dockerfile .` 验证的；
+> 正常机器上 `docker compose up -d --build` 即可。
 
 ---
 
@@ -268,7 +276,7 @@ PDF 文字层里本来就含表格的字，pdfplumber 抽一遍、PDFBox 又抽�
 │   ├── repo/       # MyBatis-Plus（kb_document）+ JdbcTemplate（kb_clause / qa_log）
 │   ├── eval/       # EvalRunner / EvalReportWriter / EvalCommand
 │   └── infra/      # 配置 / 异常 / 文本归一 / 向量字面量 / HTTP
-└── src/test/java/  # 24 个单测（切分 / 清洗 / 合并 / 引用校验 / 归一）
+└── src/test/java/  # 27 个单测（切分 / 清洗 / 合并 / 引用校验 / 归一 / URL 拼接）
 ```
 
 ---

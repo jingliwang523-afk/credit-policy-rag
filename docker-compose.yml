@@ -43,6 +43,10 @@ services:
       TABLE_PYTHON: /usr/bin/python3
       TABLE_SCRIPT: /app/scripts/tables_extract.py
       EMBEDDING_CACHE: /app/data/tmp/embedding-cache.jsonl
+      # 评测产物写到挂载出来的 ./eval，容器里写 /app/eval 宿主机看不到
+      EVAL_CASES: /eval/cases.jsonl
+      EVAL_REPORT: /eval/report.md
+      EVAL_OUTPUT: /eval/out/latest.json
       TZ: Asia/Shanghai
     ports:
       - "8080:8080"
