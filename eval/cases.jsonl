@@ -1,0 +1,20 @@
+{"id": 1, "category": "SINGLE", "question": "商用房抵押的折算率最高是多少？", "gold_doc": "商业银行押品管理指引", "gold_articles": [], "gold_clause_ids": [], "gold_answer": "不超过评估价值的60%", "must_contain": ["60%|百分之六十"], "must_not_contain": ["70%|百分之七十"], "note": "gold_articles 待按实际语料补：把「第三十条」这类条号填进去，Hit@5 才算严格口径"}
+{"id": 2, "category": "SINGLE", "question": "住宅抵押的抵押率上限是多少？", "gold_doc": "商业银行押品管理指引", "gold_articles": [], "gold_clause_ids": [], "gold_answer": "不超过评估价值的70%", "must_contain": ["70%|百分之七十"], "must_not_contain": ["60%|百分之六十"], "note": ""}
+{"id": 3, "category": "SINGLE", "question": "押品价值评估报告的有效期一般不超过多久？", "gold_doc": "商业银行押品管理指引", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["一年|1年|12个月|壹年"], "must_not_contain": [], "note": ""}
+{"id": 4, "category": "SINGLE", "question": "押品在抵质押期间由谁负责保管？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["保管"], "must_not_contain": [], "note": ""}
+{"id": 5, "category": "SINGLE", "question": "哪些情况下应当对押品进行重新估值？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["重估|重新估值|重新评估"], "must_not_contain": [], "note": ""}
+{"id": 6, "category": "SINGLE", "question": "以存货设定质押需要满足什么条件？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["存货"], "must_not_contain": [], "note": ""}
+{"id": 7, "category": "SINGLE", "question": "应收账款质押需要办理什么手续？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["登记"], "must_not_contain": [], "note": ""}
+{"id": 8, "category": "SINGLE", "question": "抵押期间抵押物需要投保吗？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["保险|投保"], "must_not_contain": [], "note": ""}
+{"id": 9, "category": "SINGLE", "question": "押品价值评估可以委托哪些机构？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["评估机构|评估"], "must_not_contain": [], "note": ""}
+{"id": 10, "category": "SINGLE", "question": "押品处置可以采取哪些方式？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["拍卖|变卖|处置"], "must_not_contain": [], "note": ""}
+{"id": 11, "category": "TABLE", "question": "折算率表格中，商用房抵押率对应的上限是多少？", "gold_doc": "商业银行押品管理指引", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["60%|百分之六十"], "must_not_contain": ["70%|百分之七十"], "note": "表格题：验证表格块是否被正确召回"}
+{"id": 12, "category": "TABLE", "question": "折算率表格里，工业厂房的抵押率上限是多少？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["厂房"], "must_not_contain": [], "note": "表格题"}
+{"id": 13, "category": "TABLE", "question": "押品分类表中包含哪些押品大类？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["押品"], "must_not_contain": [], "note": "表格题"}
+{"id": 14, "category": "TABLE", "question": "折算率表中土地使用权对应的抵押率上限是多少？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["土地"], "must_not_contain": [], "note": "表格题"}
+{"id": 15, "category": "CROSS", "question": "已经用厂房做了抵押，还能用设备做缓释吗？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["设备|机器"], "must_not_contain": [], "note": "跨条款：需要同时命中押品范围与押品数量/重复担保的条款"}
+{"id": 16, "category": "CROSS", "question": "同一押品能否为多笔授信业务提供担保？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["多笔|重复|多处|再次"], "must_not_contain": [], "note": "跨条款"}
+{"id": 17, "category": "CROSS", "question": "押品价值明显下降时，银行可以采取什么措施？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["重估|追加|提前|处置|补充"], "must_not_contain": [], "note": "跨条款：涉及重估、追加担保、提前收回等多个动作"}
+{"id": 18, "category": "CROSS", "question": "保证金质押和保证担保有什么区别？", "gold_articles": [], "gold_clause_ids": [], "must_contain": ["保证金", "区别|不同|差异"], "must_not_contain": [], "note": "跨条款：两个概念分散在不同条里"}
+{"id": 19, "category": "UNANSWERABLE", "question": "我们支行今年新增对公贷款规模指标是多少？", "gold_articles": [], "gold_clause_ids": [], "must_contain": [], "must_not_contain": [], "note": "不可答：属于经营指标，不在制度语料范围"}
+{"id": 20, "category": "UNANSWERABLE", "question": "某客户2023年的信用卡逾期记录会影响本次授信额度吗？", "gold_articles": [], "gold_clause_ids": [], "must_contain": [], "must_not_contain": [], "note": "不可答：需要客户征信数据，超出系统边界（PRD §2.4）"}

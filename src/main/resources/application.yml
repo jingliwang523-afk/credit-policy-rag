@@ -1,0 +1,101 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: credit-policy-rag
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:${DB_PORT:5432}/rag}
+    username: ${DB_USERNAME:rag}
+    password: ${DB_PASSWORD:rag}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 10000
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+      continue-on-error: false
+  jackson:
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+    # PRD §7 的接口字段用 snake_case（clause_id / latency_ms），全局统一，省得逐个注解
+    property-naming-strategy: SNAKE_CASE
+  servlet:
+    multipart:
+      max-file-size: 50MB
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+rag:
+  ingest:
+    docs-dir: ${DOCS_DIR:./data/docs}
+    # 文件名 → 元数据的覆盖表（PRD F1：MVP 允许人工填写元数据）
+    # 形如 "商业银行押品管理指引.pdf": {"title": "...", "doc_no": "...", "version": "2017"}
+    meta-overrides: ${DOC_META_OVERRIDES:}
+  chunk:
+    # 单条超过该字符数，按（一）（二）二次切分，记 parent_id
+    max-chars: 600
+    min-chars: 4
+  retrieve:
+    top-k: 5
+    # 相似度下限：低于该值的候选不进入 prompt（0 表示不过滤）
+    min-score: 0.0
+  prompt:
+    max-context-chars: 4000
+  llm:
+    # openai-compat: 走真实 API；stub: 无 Key 的确定性假模型（仅开发/联调用）
+    mode: ${RAG_LLM_MODE:openai-compat}
+    base-url: ${LLM_BASE_URL:https://api.deepseek.com}
+    api-key: ${DEEPSEEK_API_KEY:}
+    model: ${LLM_MODEL:deepseek-chat}
+    temperature: 0
+    max-tokens: 800
+    timeout-seconds: 60
+    json-mode: true
+  embedding:
+    mode: ${RAG_EMBEDDING_MODE:openai-compat}
+    base-url: ${EMBEDDING_BASE_URL:https://api.siliconflow.cn}
+    api-key: ${EMBEDDING_API_KEY:}
+    model: ${EMBEDDING_MODEL:BAAI/bge-m3}
+    dimensions: 1024
+    batch-size: 16
+    timeout-seconds: 60
+    # 相同文本不重复调用（PRD §10 风险应对）
+    cache-file: ${EMBEDDING_CACHE:./data/tmp/embedding-cache.jsonl}
+  table:
+    # pdfplumber 表格旁路；关掉则按 PRD §10 降级为纯文本
+    enabled: ${TABLE_ENABLED:true}
+    python: ${TABLE_PYTHON:./.venv/bin/python3}
+    script: ${TABLE_SCRIPT:./scripts/tables_extract.py}
+    timeout-seconds: 180
+  cite:
+    # quote 规范化后最短命中长度，防止「的」「不得」这类两字串假命中
+    min-quote-chars: 6
+    max-retry: 1
+  eval:
+    cases: ${EVAL_CASES:./eval/cases.jsonl}
+    report: ${EVAL_REPORT:./eval/report.md}
+    output-json: ${EVAL_OUTPUT:./eval/out/latest.json}
+  pricing:
+    # 元 / 百万 token；用于 qa_log.cost 估算（DeepSeek 官方价量级）
+    input-per-mtok: 2.0
+    output-per-mtok: 8.0
+
+logging:
+  level:
+    root: INFO
+    com.wjl.rag: DEBUG
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{28} - %msg%n"

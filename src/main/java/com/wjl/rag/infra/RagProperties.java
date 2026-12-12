@@ -1,0 +1,179 @@
+package com.wjl.rag.infra;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * 全部可调参数外置（PRD 技术选型 §4「铁律二」）：
+ * 调优时改配置不改代码，评测报告里能写清用的是哪组参数。
+ */
+@ConfigurationProperties(prefix = "rag")
+public class RagProperties {
+
+    private Ingest ingest = new Ingest();
+    private Chunk chunk = new Chunk();
+    private Retrieve retrieve = new Retrieve();
+    private Prompt prompt = new Prompt();
+    private Llm llm = new Llm();
+    private Embedding embedding = new Embedding();
+    private Table table = new Table();
+    private Cite cite = new Cite();
+    private Eval eval = new Eval();
+    private Pricing pricing = new Pricing();
+
+    public Ingest getIngest() { return ingest; }
+    public void setIngest(Ingest ingest) { this.ingest = ingest; }
+    public Chunk getChunk() { return chunk; }
+    public void setChunk(Chunk chunk) { this.chunk = chunk; }
+    public Retrieve getRetrieve() { return retrieve; }
+    public void setRetrieve(Retrieve retrieve) { this.retrieve = retrieve; }
+    public Prompt getPrompt() { return prompt; }
+    public void setPrompt(Prompt prompt) { this.prompt = prompt; }
+    public Llm getLlm() { return llm; }
+    public void setLlm(Llm llm) { this.llm = llm; }
+    public Embedding getEmbedding() { return embedding; }
+    public void setEmbedding(Embedding embedding) { this.embedding = embedding; }
+    public Table getTable() { return table; }
+    public void setTable(Table table) { this.table = table; }
+    public Cite getCite() { return cite; }
+    public void setCite(Cite cite) { this.cite = cite; }
+    public Eval getEval() { return eval; }
+    public void setEval(Eval eval) { this.eval = eval; }
+    public Pricing getPricing() { return pricing; }
+    public void setPricing(Pricing pricing) { this.pricing = pricing; }
+
+    public static class Ingest {
+        private String docsDir = "./data/docs";
+        private String metaOverrides = "";
+        public String getDocsDir() { return docsDir; }
+        public void setDocsDir(String docsDir) { this.docsDir = docsDir; }
+        public String getMetaOverrides() { return metaOverrides; }
+        public void setMetaOverrides(String metaOverrides) { this.metaOverrides = metaOverrides; }
+    }
+
+    public static class Chunk {
+        /** 单条超过该字符数，按（一）（二）二次切分，记 parent_id */
+        private int maxChars = 600;
+        private int minChars = 4;
+        public int getMaxChars() { return maxChars; }
+        public void setMaxChars(int maxChars) { this.maxChars = maxChars; }
+        public int getMinChars() { return minChars; }
+        public void setMinChars(int minChars) { this.minChars = minChars; }
+    }
+
+    public static class Retrieve {
+        private int topK = 5;
+        /** 相似度下限，低于该值不进 prompt；0 表示不过滤（本期默认不过滤，见 PRD §3.2 拒答阈值） */
+        private double minScore = 0.0;
+        public int getTopK() { return topK; }
+        public void setTopK(int topK) { this.topK = topK; }
+        public double getMinScore() { return minScore; }
+        public void setMinScore(double minScore) { this.minScore = minScore; }
+    }
+
+    public static class Prompt {
+        private int maxContextChars = 4000;
+        public int getMaxContextChars() { return maxContextChars; }
+        public void setMaxContextChars(int maxContextChars) { this.maxContextChars = maxContextChars; }
+    }
+
+    public static class Llm {
+        /** openai-compat | stub */
+        private String mode = "openai-compat";
+        private String baseUrl = "https://api.deepseek.com";
+        private String apiKey = "";
+        private String model = "deepseek-chat";
+        private double temperature = 0.0;
+        private int maxTokens = 800;
+        private int timeoutSeconds = 60;
+        private boolean jsonMode = true;
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public String getApiKey() { return apiKey; }
+        public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+        public String getModel() { return model; }
+        public void setModel(String model) { this.model = model; }
+        public double getTemperature() { return temperature; }
+        public void setTemperature(double temperature) { this.temperature = temperature; }
+        public int getMaxTokens() { return maxTokens; }
+        public void setMaxTokens(int maxTokens) { this.maxTokens = maxTokens; }
+        public int getTimeoutSeconds() { return timeoutSeconds; }
+        public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
+        public boolean isJsonMode() { return jsonMode; }
+        public void setJsonMode(boolean jsonMode) { this.jsonMode = jsonMode; }
+    }
+
+    public static class Embedding {
+        /** openai-compat | stub */
+        private String mode = "openai-compat";
+        private String baseUrl = "https://api.siliconflow.cn";
+        private String apiKey = "";
+        private String model = "BAAI/bge-m3";
+        private int dimensions = 1024;
+        private int batchSize = 16;
+        private int timeoutSeconds = 60;
+        private String cacheFile = "./data/tmp/embedding-cache.jsonl";
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public String getApiKey() { return apiKey; }
+        public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+        public String getModel() { return model; }
+        public void setModel(String model) { this.model = model; }
+        public int getDimensions() { return dimensions; }
+        public void setDimensions(int dimensions) { this.dimensions = dimensions; }
+        public int getBatchSize() { return batchSize; }
+        public void setBatchSize(int batchSize) { this.batchSize = batchSize; }
+        public int getTimeoutSeconds() { return timeoutSeconds; }
+        public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
+        public String getCacheFile() { return cacheFile; }
+        public void setCacheFile(String cacheFile) { this.cacheFile = cacheFile; }
+    }
+
+    public static class Table {
+        private boolean enabled = true;
+        private String python = "./.venv/bin/python3";
+        private String script = "./scripts/tables_extract.py";
+        private int timeoutSeconds = 180;
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getPython() { return python; }
+        public void setPython(String python) { this.python = python; }
+        public String getScript() { return script; }
+        public void setScript(String script) { this.script = script; }
+        public int getTimeoutSeconds() { return timeoutSeconds; }
+        public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
+    }
+
+    public static class Cite {
+        private int minQuoteChars = 6;
+        private int maxRetry = 1;
+        public int getMinQuoteChars() { return minQuoteChars; }
+        public void setMinQuoteChars(int minQuoteChars) { this.minQuoteChars = minQuoteChars; }
+        public int getMaxRetry() { return maxRetry; }
+        public void setMaxRetry(int maxRetry) { this.maxRetry = maxRetry; }
+    }
+
+    public static class Eval {
+        private String cases = "./eval/cases.jsonl";
+        private String report = "./eval/report.md";
+        private String outputJson = "./eval/out/latest.json";
+        public String getCases() { return cases; }
+        public void setCases(String cases) { this.cases = cases; }
+        public String getReport() { return report; }
+        public void setReport(String report) { this.report = report; }
+        public String getOutputJson() { return outputJson; }
+        public void setOutputJson(String outputJson) { this.outputJson = outputJson; }
+    }
+
+    public static class Pricing {
+        private double inputPerMtok = 2.0;
+        private double outputPerMtok = 8.0;
+        public double getInputPerMtok() { return inputPerMtok; }
+        public void setInputPerMtok(double inputPerMtok) { this.inputPerMtok = inputPerMtok; }
+        public double getOutputPerMtok() { return outputPerMtok; }
+        public void setOutputPerMtok(double outputPerMtok) { this.outputPerMtok = outputPerMtok; }
+    }
+}

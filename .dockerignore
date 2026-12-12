@@ -1,0 +1,13 @@
+# 构建上下文只留构建需要的东西——否则 .m2repo/.venv/tools 会把上下文撑到几百 MB
+target/
+.m2repo/
+.venv/
+tools/
+data/
+eval/
+.git/
+.idea/
+*.log
+.env
+.env.example
+README.md

@@ -1,0 +1,33 @@
+# 构建产物
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# 本地工具与缓存（不入库）
+tools/
+.m2repo/
+.venv/
+
+# 密钥：绝不入库
+.env
+*.key
+
+# 原始语料：受版权/合规约束，不入库
+data/docs/*.pdf
+data/docs/*.PDF
+data/docs/*.docx
+data/tmp/
+
+# 评测产物
+eval/report.md
+eval/out/
+eval/cache/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# 日志
+*.log
+logs/

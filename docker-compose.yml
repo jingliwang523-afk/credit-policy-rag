@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rag-postgres
+    environment:
+      POSTGRES_DB: rag
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-rag}
+      TZ: Asia/Shanghai
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: rag-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/rag
+      DB_USERNAME: rag
+      DB_PASSWORD: ${DB_PASSWORD:-rag}
+      DOCS_DIR: /data/docs
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.siliconflow.cn}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
+      RAG_LLM_MODE: ${RAG_LLM_MODE:-openai-compat}
+      RAG_EMBEDDING_MODE: ${RAG_EMBEDDING_MODE:-openai-compat}
+      TABLE_ENABLED: ${TABLE_ENABLED:-true}
+      TABLE_PYTHON: /usr/bin/python3
+      TABLE_SCRIPT: /app/scripts/tables_extract.py
+      EMBEDDING_CACHE: /app/data/tmp/embedding-cache.jsonl
+      TZ: Asia/Shanghai
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data/docs:/data/docs:ro
+      - ./eval:/eval
+      - appdata:/app/data
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  appdata:
