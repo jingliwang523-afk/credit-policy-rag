@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wjl.rag.infra.RagException;
 import com.wjl.rag.infra.RagProperties;
 import com.wjl.rag.retrieve.RetrievedClause;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -53,8 +54,13 @@ public class AnswerGenerator {
     }
 
     public AnswerResult generate(String question, List<RetrievedClause> candidates) {
+        return generate(question, candidates, null);
+    }
+
+    /** @param asOf 作答时点，会写进 prompt，让模型知道这批条款属于哪个版本 */
+    public AnswerResult generate(String question, List<RetrievedClause> candidates, LocalDate asOf) {
         long started = System.currentTimeMillis();
-        PromptParts parts = promptBuilder.build(question, candidates);
+        PromptParts parts = promptBuilder.build(question, candidates, asOf);
 
         int maxAttempts = 1 + Math.max(0, props.getCite().getMaxRetry());
         List<String> notes = new ArrayList<>();

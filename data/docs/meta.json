@@ -30,5 +30,29 @@
     "effective_from": "2017-04-26",
     "effective_to": null,
     "status": "EFFECTIVE"
+  },
+  "流动资金贷款管理暂行办法（银监会令2010年第1号）.pdf": {
+    "title": "流动资金贷款管理暂行办法",
+    "doc_no": "中国银行业监督管理委员会令2010年第1号",
+    "version": "2010",
+    "effective_from": "2010-02-12",
+    "effective_to": "2024-07-01",
+    "status": "EFFECTIVE"
+  },
+  "固定资产贷款管理暂行办法（银监会令2009年第2号）.pdf": {
+    "title": "固定资产贷款管理暂行办法",
+    "doc_no": "中国银行业监督管理委员会令2009年第2号",
+    "version": "2009",
+    "effective_from": "2009-10-27",
+    "effective_to": "2024-07-01",
+    "status": "EFFECTIVE"
+  },
+  "个人贷款管理暂行办法（银监会令2010年第2号）.pdf": {
+    "title": "个人贷款管理暂行办法",
+    "doc_no": "中国银行业监督管理委员会令2010年第2号",
+    "version": "2010",
+    "effective_from": "2010-02-12",
+    "effective_to": "2024-07-01",
+    "status": "EFFECTIVE"
   }
 }

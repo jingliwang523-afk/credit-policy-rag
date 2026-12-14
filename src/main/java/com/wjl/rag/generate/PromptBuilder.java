@@ -2,6 +2,7 @@ package com.wjl.rag.generate;
 
 import com.wjl.rag.infra.RagProperties;
 import com.wjl.rag.retrieve.RetrievedClause;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -48,6 +49,15 @@ public class PromptBuilder {
     }
 
     public PromptParts build(String question, List<RetrievedClause> candidates) {
+        return build(question, candidates, null);
+    }
+
+    /**
+     * @param asOf 参考日。必须告诉模型「这批条款属于哪个时点」，否则用户问「2019年怎么规定」时，
+     *             模型看到的条款不带任何年份信息，会无法确认这些就是当年的规定而拒答——
+     *             实测踩过：条款正确进了 top-5，模型仍然回「未找到依据」。
+     */
+    public PromptParts build(String question, List<RetrievedClause> candidates, LocalDate asOf) {
         int budget = props.getPrompt().getMaxContextChars();
         List<RetrievedClause> used = new ArrayList<>();
         int usedChars = 0;
@@ -62,6 +72,10 @@ public class PromptBuilder {
         }
 
         StringBuilder sb = new StringBuilder(usedChars + 512);
+        if (asOf != null) {
+            sb.append("【作答时点】以下条款均为 ").append(asOf)
+                    .append(" 这个时点有效的制度版本，请按该时点的规定回答。\n\n");
+        }
         sb.append("【问题】\n").append(question).append("\n\n【可用条款】\n");
         for (RetrievedClause c : used) {
             sb.append("【条款 ").append(c.id()).append("】《")

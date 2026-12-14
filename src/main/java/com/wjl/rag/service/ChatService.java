@@ -119,7 +119,7 @@ public class ChatService {
         List<RetrievedClause> candidates = retriever.retrieve(question, queryVector, null, ref);
         long retrieved = System.currentTimeMillis();
 
-        AnswerResult result = generator.generate(question, candidates);
+        AnswerResult result = generator.generate(question, candidates, ref);
 
         // 历史时点 + 没找到依据：大概率是那年的版本本来就没收录，要把这句话说清楚
         if (historical && result.notFound()) {

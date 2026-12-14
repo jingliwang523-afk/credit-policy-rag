@@ -12,12 +12,12 @@
 
 | 依赖 | 状态 | 影响 |
 |---|---|---|
-| 代码（F1–F6 全链路） | ✅ 已完成，27 个单测通过 | — |
+| 代码（F1–F6 全链路） | ✅ 已完成，47 个单测通过 | — |
 | Postgres + pgvector | ✅ 已起（`docker compose up -d postgres`） | — |
 | **4 份 PDF 语料** | ⏳ **等提供**，放到 `data/docs/` | 不提供则无法产出真实 Hit@5 / 正确率 |
 | **DeepSeek + SiliconFlow Key** | ⏳ **等提供**，填 `.env` | 不提供则只能跑 `stub` 模式，指标无意义 |
 | 真实模式自检 | ✅ `./scripts/verify-real.sh`（6 项检查，防止误用 stub 演示） | — |
-| 20 条评测的 gold 条号 | ⏳ 目前走「关键词代理」口径 | 补上 `gold_articles` 后 Hit@5 才是严格口径 |
+| 评测集 | ✅ 23 条（含 3 条 VERSION_TRAP），gold 条号已填 | — |
 
 在真实语料到位前，可以用**合成语料**把整条链路跑一遍（见 §2.1），验证的是工程正确性，不是效果。
 
@@ -312,6 +312,7 @@ PDF 文字层里本来就含表格的字，pdfplumber 抽一遍、PDFBox 又抽�
 │   ├── verify-real.sh            # 真实模式自检（防 stub 演示事故）
 │   ├── set-mode.sh               # 切换 cloud / ollama / stub
 │   ├── check-corpus.py           # 语料预检（扫描件/乱码/条数/断号）
+│   ├── dev/build_legacy_pdfs.py  # 从国务院公报抓旧版办法生成 PDF（版本陷阱用）
 │   ├── tables_extract.py         # pdfplumber 表格旁路
 │   └── dev/make_sample_corpus.py # 合成语料（仅冒烟）
 ├── src/main/java/com/wjl/rag/
