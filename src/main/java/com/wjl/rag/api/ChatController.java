@@ -24,7 +24,7 @@ public class ChatController {
 
     @PostMapping("/chat")
     public ChatResponse chat(@Valid @RequestBody ChatRequest request) {
-        AnswerResult result = chatService.ask(request.question());
+        AnswerResult result = chatService.ask(request.question(), request.asOf(), true);
         List<Long> retrievedIds = result.candidates() == null ? List.of()
                 : result.candidates().stream().map(RetrievedClause::id).toList();
         // 注意：答案里的 latencyMs 只算生成阶段，这里返回端到端耗时更贴近用户体感

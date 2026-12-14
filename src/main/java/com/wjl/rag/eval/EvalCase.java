@@ -1,6 +1,7 @@
 package com.wjl.rag.eval;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -25,6 +26,7 @@ public record EvalCase(Integer id,
                        String goldAnswer,
                        List<String> mustContain,
                        List<String> mustNotContain,
+                       LocalDate asOf,
                        String note) {
 
     public String categoryOrDefault() {
@@ -33,6 +35,11 @@ public record EvalCase(Integer id,
 
     public boolean unanswerable() {
         return "UNANSWERABLE".equals(categoryOrDefault());
+    }
+
+    /** 版本时效类用例：期望答案是「新版条款」，而不是被废止的旧版 */
+    public boolean versionTrap() {
+        return "VERSION_TRAP".equals(categoryOrDefault());
     }
 
     public List<String> mustContainSafe() {

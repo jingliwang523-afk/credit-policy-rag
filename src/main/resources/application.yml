@@ -57,6 +57,11 @@ rag:
       enabled: ${HYBRID_ENABLED:true}
       candidates: 20
       rrf-k: 60
+    effective:
+      # v1.1：版本时效过滤。只召回在「参考日」有效的制度，避免把已废止条款答出去
+      enabled: ${EFFECTIVE_FILTER:true}
+      # 参考日 yyyy-MM-dd，留空 = 今天。演示/对照实验用
+      as-of: ${EFFECTIVE_AS_OF:}
   prompt:
     max-context-chars: 4000
   llm:

@@ -65,12 +65,26 @@ public class RagProperties {
         /** 相似度下限（仅纯向量模式生效）；0 表示不过滤 */
         private double minScore = 0.0;
         private Hybrid hybrid = new Hybrid();
+        private Effective effective = new Effective();
         public int getTopK() { return topK; }
         public void setTopK(int topK) { this.topK = topK; }
         public double getMinScore() { return minScore; }
         public void setMinScore(double minScore) { this.minScore = minScore; }
         public Hybrid getHybrid() { return hybrid; }
         public void setHybrid(Hybrid hybrid) { this.hybrid = hybrid; }
+        public Effective getEffective() { return effective; }
+        public void setEffective(Effective effective) { this.effective = effective; }
+
+        /** 版本时效过滤（v1.1）：只召回在参考日有效的制度版本 */
+        public static class Effective {
+            private boolean enabled = true;
+            /** 参考日 yyyy-MM-dd；留空 = 今天。用于演示「某一时点的有效版本」与对照实验 */
+            private String asOf = "";
+            public boolean isEnabled() { return enabled; }
+            public void setEnabled(boolean enabled) { this.enabled = enabled; }
+            public String getAsOf() { return asOf; }
+            public void setAsOf(String asOf) { this.asOf = asOf; }
+        }
 
         /** BM25 + 向量混合检索（v1.1） */
         public static class Hybrid {

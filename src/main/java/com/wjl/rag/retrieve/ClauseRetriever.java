@@ -2,6 +2,7 @@ package com.wjl.rag.retrieve;
 
 import com.wjl.rag.infra.RagProperties;
 import com.wjl.rag.infra.Vectors;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,7 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * F3 条款检索：向量（pgvector 余弦）+ BM25 词法，RRF 融合。
+ * F3 条款检索：向量（pgvector 余弦）+ BM25 词法，RRF 融合，叠加版本时效过滤。
  *
  * <p>两路为什么要融合：它们错得不一样。
  * <ul>
@@ -22,10 +23,13 @@ import org.springframework.stereotype.Component;
  *       但问「能不能用厂房缓释」它只会找含「厂房」的条款。</li>
  * </ul>
  *
- * <p>融合用 <b>RRF（Reciprocal Rank Fusion）</b>而不是把分数加权相加：两路的分数量纲
- * 完全不同（余弦 0~1、BM25 可以到 10+），直接相加等于让 BM25 单方面主导。
- * RRF 只看<b>名次</b>：{@code score = Σ 1/(k + rank)}，k 取 60 是原论文的经验值。
- * 好处是不需要调归一化，也不怕某一路分数尺度漂移。
+ * <p>融合用 <b>RRF（Reciprocal Rank Fusion）</b>而不是分数加权相加：两路分数量纲完全不同
+ * （余弦 0~1、BM25 可以到 10+），直接相加等于让 BM25 单方面主导。RRF 只看名次：
+ * {@code score = Σ 1/(k + rank)}，k 取 60 是原论文经验值。
+ *
+ * <p><b>时效过滤必须两路都做</b>：只在 SQL 里加 WHERE 而放任 BM25 召回旧版条款，
+ * 融合之后旧条款照样能进 prompt，过滤就成了摆设。所以有效性判定下沉到
+ * {@link EffectivePolicy}，向量侧走 SQL 条件、BM25 侧走打分前过滤，口径完全一致。
  *
  * <p>{@code <=>} 是 pgvector 的余弦<b>距离</b>，{@code 1 - 距离} 才是相似度。
  * 用 {@code CAST(? AS vector)} 而不是 {@code ?::vector}：JDBC 的 {@code ?} 后直接跟
@@ -36,52 +40,85 @@ public class ClauseRetriever {
 
     private static final Logger log = LoggerFactory.getLogger(ClauseRetriever.class);
 
-    private static final String VECTOR_SQL = """
+    private static final String VECTOR_SQL_HEAD = """
             SELECT c.id, c.doc_id, d.title, d.doc_no, c.chapter, c.article_no, c.item_no,
                    c.content, c.is_table,
                    1 - (c.embedding <=> CAST(? AS vector)) AS score
             FROM kb_clause c
             JOIN kb_document d ON d.id = c.doc_id
             WHERE c.embedding IS NOT NULL
+            """;
+
+    private static final String EFFECTIVE_WHERE = """
+              AND (d.status IS NULL OR upper(d.status) = 'EFFECTIVE')
+              AND (d.effective_from IS NULL OR d.effective_from <= ?)
+              AND (d.effective_to IS NULL OR d.effective_to > ?)
+            """;
+
+    private static final String VECTOR_SQL_TAIL = """
             ORDER BY c.embedding <=> CAST(? AS vector)
             LIMIT ?
             """;
 
     private final JdbcTemplate jdbc;
     private final Bm25Index bm25;
+    private final EffectivePolicy effectivePolicy;
     private final RagProperties props;
 
-    public ClauseRetriever(JdbcTemplate jdbc, Bm25Index bm25, RagProperties props) {
+    public ClauseRetriever(JdbcTemplate jdbc, Bm25Index bm25, EffectivePolicy effectivePolicy,
+                           RagProperties props) {
         this.jdbc = jdbc;
         this.bm25 = bm25;
+        this.effectivePolicy = effectivePolicy;
         this.props = props;
     }
 
     public List<RetrievedClause> retrieve(String question, float[] queryVector, Integer topKOverride) {
+        return retrieve(question, queryVector, topKOverride, null);
+    }
+
+    /**
+     * @param asOf 参考日；null 表示用配置的 as-of 或今天
+     */
+    public List<RetrievedClause> retrieve(String question, float[] queryVector,
+                                          Integer topKOverride, LocalDate asOf) {
         int topK = topKOverride == null ? props.getRetrieve().getTopK() : topKOverride;
         RagProperties.Retrieve.Hybrid hybrid = props.getRetrieve().getHybrid();
+        boolean filter = effectivePolicy.enabled();
+        LocalDate ref = effectivePolicy.referenceDate(asOf);
 
-        List<RetrievedClause> vectorHits = vectorSearch(Vectors.toLiteral(queryVector),
-                hybrid.isEnabled() ? hybrid.getCandidates() : topK);
+        int perPath = hybrid.isEnabled() ? hybrid.getCandidates() : topK;
+        List<RetrievedClause> vectorHits = vectorSearch(Vectors.toLiteral(queryVector), perPath, filter, ref);
 
         if (!hybrid.isEnabled()) {
             List<RetrievedClause> filtered = applyMinScore(vectorHits);
-            log.debug("向量检索 top-{}：{}", topK, filtered.stream().map(RetrievedClause::id).toList());
+            log.debug("向量检索 top-{}（时效过滤={} 参考日={}）：{}",
+                    topK, filter, ref, filtered.stream().map(RetrievedClause::id).toList());
             return filtered;
         }
 
-        List<RetrievedClause> bm25Hits = bm25.search(question, hybrid.getCandidates());
+        List<RetrievedClause> bm25Hits = bm25.search(question, perPath, ref, filter);
         List<RetrievedClause> fused = fuse(vectorHits, bm25Hits, topK, hybrid.getRrfK());
-        log.debug("混合检索 top-{}：向量={} BM25={} 融合后={}",
-                topK,
+        log.debug("混合检索 top-{}（时效过滤={} 参考日={}）：向量={} BM25={} 融合后={}",
+                topK, filter, ref,
                 vectorHits.stream().map(RetrievedClause::id).toList(),
                 bm25Hits.stream().map(RetrievedClause::id).toList(),
                 fused.stream().map(RetrievedClause::id).toList());
         return fused;
     }
 
-    private List<RetrievedClause> vectorSearch(String literal, int limit) {
-        return jdbc.query(VECTOR_SQL, (rs, rowNum) -> new RetrievedClause(
+    private List<RetrievedClause> vectorSearch(String literal, int limit, boolean filter, LocalDate ref) {
+        String sql = VECTOR_SQL_HEAD + (filter ? EFFECTIVE_WHERE : "") + VECTOR_SQL_TAIL;
+        List<Object> args = new ArrayList<>();
+        args.add(literal);
+        if (filter) {
+            args.add(ref);
+            args.add(ref);
+        }
+        args.add(literal);
+        args.add(limit);
+
+        return jdbc.query(sql, (rs, rowNum) -> new RetrievedClause(
                 rs.getLong("id"),
                 rs.getLong("doc_id"),
                 rs.getString("title"),
@@ -91,7 +128,7 @@ public class ClauseRetriever {
                 rs.getString("item_no"),
                 rs.getString("content"),
                 rs.getBoolean("is_table"),
-                rs.getDouble("score")), literal, literal, limit);
+                rs.getDouble("score")), args.toArray());
     }
 
     /**

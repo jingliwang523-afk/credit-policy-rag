@@ -5,6 +5,7 @@ import com.wjl.rag.generate.AnswerResult;
 import com.wjl.rag.repo.QaLogRepository;
 import com.wjl.rag.retrieve.ClauseRetriever;
 import com.wjl.rag.retrieve.RetrievedClause;
+import java.time.LocalDate;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,17 +42,24 @@ public class ChatService {
     }
 
     public AnswerResult ask(String question) {
-        return ask(question, true);
+        return ask(question, null, true);
     }
 
     /**
-     * @param writeLog 评测跑批时传 false：qa_log 只记真实用户问答，不把 20 条回归题混进去
+     * @param writeLog 评测跑批时传 false：qa_log 只记真实用户问答，不把回归题混进去
      */
     public AnswerResult ask(String question, boolean writeLog) {
+        return ask(question, null, writeLog);
+    }
+
+    /**
+     * @param asOf 版本时效的参考日；null = 用配置或今天。用于「某一时点的有效制度」类提问与对照实验
+     */
+    public AnswerResult ask(String question, LocalDate asOf, boolean writeLog) {
         long started = System.currentTimeMillis();
         float[] queryVector = embeddingModel.embed(question);
         long embedded = System.currentTimeMillis();
-        List<RetrievedClause> candidates = retriever.retrieve(question, queryVector, null);
+        List<RetrievedClause> candidates = retriever.retrieve(question, queryVector, null, asOf);
         long retrieved = System.currentTimeMillis();
 
         AnswerResult result = generator.generate(question, candidates);

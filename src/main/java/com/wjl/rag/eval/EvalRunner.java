@@ -96,7 +96,7 @@ public class EvalRunner {
 
             AnswerResult result;
             try {
-                result = chatService.ask(c.question(), false);
+                result = chatService.ask(c.question(), c.asOf(), false);
             } catch (RuntimeException e) {
                 log.error("用例 {} 执行异常：{}", id, e.getMessage());
                 long latency = System.currentTimeMillis() - started;
@@ -195,7 +195,10 @@ public class EvalRunner {
                 props.getLlm().getMode(), props.getEmbedding().getMode(),
                 props.getLlm().getModel(), props.getEmbedding().getModel(),
                 props.getChunk().getMaxChars(),
-                props.getRetrieve().getHybrid().isEnabled(), results);
+                props.getRetrieve().getHybrid().isEnabled(),
+                props.getRetrieve().getEffective().isEnabled(),
+                props.getRetrieve().getEffective().getAsOf(),
+                results);
     }
 
     private List<EvalCase> loadCases() {

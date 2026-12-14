@@ -1,5 +1,6 @@
 package com.wjl.rag.retrieve;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -40,31 +41,40 @@ public class Bm25Index {
 
     private static final String SQL = """
             SELECT c.id, c.doc_id, d.title, d.doc_no, c.chapter, c.article_no, c.item_no,
-                   c.content, c.is_table
+                   c.content, c.is_table, d.effective_from, d.effective_to, d.status
             FROM kb_clause c
             JOIN kb_document d ON d.id = c.doc_id
             """;
 
     private final JdbcTemplate jdbc;
+    private final EffectivePolicy effectivePolicy;
 
     private volatile Index index;
 
-    public Bm25Index(JdbcTemplate jdbc) {
+    public Bm25Index(JdbcTemplate jdbc, EffectivePolicy effectivePolicy) {
         this.jdbc = jdbc;
+        this.effectivePolicy = effectivePolicy;
     }
 
     /** 导入后调用；否则首次检索时懒加载。 */
     public synchronized void rebuild() {
-        List<RetrievedClause> clauses = jdbc.query(SQL, (rs, rowNum) -> new RetrievedClause(
-                rs.getLong("id"), rs.getLong("doc_id"), rs.getString("title"),
-                rs.getString("doc_no"), rs.getString("chapter"), rs.getString("article_no"),
-                rs.getString("item_no"), rs.getString("content"), rs.getBoolean("is_table"), 0.0));
+        // 一次查询同时取出条款内容和它的时效信息，避免再查一遍文档表
+        List<Loaded> loaded = jdbc.query(SQL, (rs, rowNum) -> new Loaded(
+                new RetrievedClause(
+                        rs.getLong("id"), rs.getLong("doc_id"), rs.getString("title"),
+                        rs.getString("doc_no"), rs.getString("chapter"), rs.getString("article_no"),
+                        rs.getString("item_no"), rs.getString("content"), rs.getBoolean("is_table"), 0.0),
+                new Validity(rsDate(rs, "effective_from"), rsDate(rs, "effective_to"),
+                        rsString(rs, "status"))));
 
+        List<RetrievedClause> clauses = loaded.stream().map(Loaded::clause).toList();
         Map<Long, Map<String, Integer>> tokens = new HashMap<>(clauses.size() * 2);
         Map<Long, Integer> lengths = new HashMap<>(clauses.size() * 2);
+        Map<Long, Validity> validity = new HashMap<>(clauses.size() * 2);
         Map<String, Integer> df = new HashMap<>();
 
-        for (RetrievedClause clause : clauses) {
+        for (Loaded item : loaded) {
+            RetrievedClause clause = item.clause();
             // 索引文本带上章和条号：问「第三十三条」时能直接命中
             String indexText = (clause.chapter() == null ? "" : clause.chapter() + " ")
                     + (clause.articleNo() == null ? "" : clause.articleNo() + " ")
@@ -76,19 +86,28 @@ public class Bm25Index {
             }
             tokens.put(clause.id(), tf);
             lengths.put(clause.id(), terms.size());
+            validity.put(clause.id(), item.validity());
             for (String term : tf.keySet()) {
                 df.merge(term, 1, Integer::sum);
             }
         }
 
         double avgLen = lengths.values().stream().mapToInt(Integer::intValue).average().orElse(1.0);
-        index = new Index(clauses, tokens, lengths, df, avgLen);
+        index = new Index(clauses, tokens, lengths, validity, df, avgLen);
         log.info("BM25 索引重建完成：{} 条文档，{} 个词元，平均长度 {}",
                 clauses.size(), df.size(), String.format(Locale.ROOT, "%.1f", avgLen));
     }
 
     /** BM25 打分，返回前 n 条（score 为 BM25 分数，不是余弦相似度）。 */
     public List<RetrievedClause> search(String query, int n) {
+        return search(query, n, effectivePolicy.referenceDate(null), effectivePolicy.enabled());
+    }
+
+    /**
+     * @param ref         参考日（版本时效过滤用）
+     * @param filterOn    false 时不做时效过滤，用于对照实验
+     */
+    public List<RetrievedClause> search(String query, int n, LocalDate ref, boolean filterOn) {
         Index idx = ensureIndex();
         if (idx.clauses().isEmpty() || query == null || query.isBlank()) {
             return List.of();
@@ -106,6 +125,13 @@ public class Bm25Index {
             Map<String, Integer> tf = idx.tokens().get(clause.id());
             if (tf == null) {
                 continue;
+            }
+            // 时效过滤：向量侧在 SQL 里做，BM25 侧必须在这里做，否则融合后旧条款照样进 prompt
+            if (filterOn) {
+                Validity v = idx.validity().get(clause.id());
+                if (v == null || !effectivePolicy.isValid(v.from(), v.to(), v.status(), ref)) {
+                    continue;
+                }
             }
             int len = idx.lengths().getOrDefault(clause.id(), 0);
             double score = 0;
@@ -154,7 +180,33 @@ public class Bm25Index {
     private record Index(List<RetrievedClause> clauses,
                          Map<Long, Map<String, Integer>> tokens,
                          Map<Long, Integer> lengths,
+                         Map<Long, Validity> validity,
                          Map<String, Integer> df,
                          double avgLen) {
+    }
+
+    /** 条款 + 它的文档时效信息 */
+    private record Loaded(RetrievedClause clause, Validity validity) {
+    }
+
+    /** 文档级时效信息，随索引一起缓存 */
+    private record Validity(LocalDate from, LocalDate to, String status) {
+    }
+
+    private static LocalDate rsDate(java.sql.ResultSet rs, String column) {
+        try {
+            java.sql.Date d = rs.getDate(column);
+            return d == null ? null : d.toLocalDate();
+        } catch (java.sql.SQLException e) {
+            return null;
+        }
+    }
+
+    private static String rsString(java.sql.ResultSet rs, String column) {
+        try {
+            return rs.getString(column);
+        } catch (java.sql.SQLException e) {
+            return null;
+        }
     }
 }
