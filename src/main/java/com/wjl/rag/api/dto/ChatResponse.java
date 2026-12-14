@@ -1,6 +1,7 @@
 package com.wjl.rag.api.dto;
 
 import com.wjl.rag.generate.Citation;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -17,5 +18,8 @@ public record ChatResponse(String answer,
                            List<Long> retrievedIds,
                            double cost,
                            int promptTokens,
-                           int completionTokens) {
+                           int completionTokens,
+                           LocalDate effectiveAsOf,
+                           String timeIntent,
+                           String notice) {
 }
