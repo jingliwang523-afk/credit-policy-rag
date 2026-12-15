@@ -62,7 +62,8 @@ public class PromptBuilder {
         List<RetrievedClause> used = new ArrayList<>();
         int usedChars = 0;
         for (RetrievedClause c : candidates) {
-            int cost = c.content() == null ? 0 : c.content().length();
+            int cost = (c.content() == null ? 0 : c.content().length())
+                    + (c.parentContent() == null ? 0 : c.parentContent().length());
             // 至少留一条，否则模型完全没有依据可看
             if (!used.isEmpty() && usedChars + cost > budget) {
                 break;
@@ -82,8 +83,14 @@ public class PromptBuilder {
                     .append(c.docTitle() == null ? "未知文件" : c.docTitle()).append("》 ")
                     .append(c.articleNo() == null ? "" : c.articleNo())
                     .append(c.table() ? "（表格）" : "")
-                    .append('\n')
-                    .append(c.content() == null ? "" : c.content())
+                    .append('\n');
+            if (c.hasParent()) {
+                // 子项的前提（「有下列情形之一的……」）在父块里，必须一起给模型
+                sb.append("【所属条前提】")
+                        .append(c.parentContent())
+                        .append("\n【本项】");
+            }
+            sb.append(c.content() == null ? "" : c.content())
                     .append("\n\n");
         }
         if (used.isEmpty()) {

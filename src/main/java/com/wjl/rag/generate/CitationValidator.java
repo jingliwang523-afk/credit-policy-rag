@@ -86,7 +86,11 @@ public class CitationValidator {
                 continue;
             }
             String haystack = TextNormalizer.compact(candidate.content());
-            if (!haystack.contains(normalizedQuote)) {
+            // 子项的「所属条前提」也在原文里（父块），引文出自它同样是可溯源的
+            String parentHaystack = candidate.parentContent() == null
+                    ? null : TextNormalizer.compact(candidate.parentContent());
+            if (!haystack.contains(normalizedQuote)
+                    && (parentHaystack == null || !parentHaystack.contains(normalizedQuote))) {
                 issues.add("clause_id=" + citation.clauseId() + " 的 quote 不是原文子串：「"
                         + abbreviate(quote) + "」");
                 continue;

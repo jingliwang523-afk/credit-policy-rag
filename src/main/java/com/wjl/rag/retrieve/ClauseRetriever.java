@@ -43,9 +43,11 @@ public class ClauseRetriever {
     private static final String VECTOR_SQL_HEAD = """
             SELECT c.id, c.doc_id, d.title, d.doc_no, c.chapter, c.article_no, c.item_no,
                    c.content, c.is_table,
-                   1 - (c.embedding <=> CAST(? AS vector)) AS score
+                   1 - (c.embedding <=> CAST(? AS vector)) AS score,
+                   p.content AS parent_content
             FROM kb_clause c
             JOIN kb_document d ON d.id = c.doc_id
+            LEFT JOIN kb_clause p ON p.id = c.parent_id
             WHERE c.embedding IS NOT NULL
             """;
 
@@ -128,7 +130,8 @@ public class ClauseRetriever {
                 rs.getString("item_no"),
                 rs.getString("content"),
                 rs.getBoolean("is_table"),
-                rs.getDouble("score")), args.toArray());
+                rs.getDouble("score"),
+                rs.getString("parent_content")), args.toArray());
     }
 
     /**
@@ -170,6 +173,6 @@ public class ClauseRetriever {
 
     private static RetrievedClause withScore(RetrievedClause c, double score) {
         return new RetrievedClause(c.id(), c.docId(), c.docTitle(), c.docNo(), c.chapter(),
-                c.articleNo(), c.itemNo(), c.content(), c.table(), score);
+                c.articleNo(), c.itemNo(), c.content(), c.table(), score, c.parentContent());
     }
 }

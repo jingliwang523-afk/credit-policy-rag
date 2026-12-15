@@ -118,8 +118,15 @@ public class IngestService {
         DocumentMeta meta = metaResolver.resolve(pdf, parsed);
 
         List<String> embedTexts = new ArrayList<>(blocks.size());
-        for (ClauseBlock block : blocks) {
-            embedTexts.add(embedText(block));
+        for (int i = 0; i < blocks.size(); i++) {
+            ClauseBlock block = blocks.get(i);
+            String text = embedText(block);
+            // 子项的语义往往依赖父块的前提（「有下列情形之一的……」），
+            // 所以嵌入时把父块内容一并带上；否则问「什么情况下……」时搜不到子项
+            if (block.hasParent() && block.parentIdx() < blocks.size()) {
+                text = blocks.get(block.parentIdx()).content() + " " + text;
+            }
+            embedTexts.add(text);
         }
         List<float[]> vectors = embeddingModel.embed(embedTexts);
         if (vectors.size() != blocks.size()) {

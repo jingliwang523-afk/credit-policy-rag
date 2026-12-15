@@ -41,9 +41,11 @@ public class Bm25Index {
 
     private static final String SQL = """
             SELECT c.id, c.doc_id, d.title, d.doc_no, c.chapter, c.article_no, c.item_no,
-                   c.content, c.is_table, d.effective_from, d.effective_to, d.status
+                   c.content, c.is_table, d.effective_from, d.effective_to, d.status,
+                   p.content AS parent_content
             FROM kb_clause c
             JOIN kb_document d ON d.id = c.doc_id
+            LEFT JOIN kb_clause p ON p.id = c.parent_id
             """;
 
     private final JdbcTemplate jdbc;
@@ -63,7 +65,8 @@ public class Bm25Index {
                 new RetrievedClause(
                         rs.getLong("id"), rs.getLong("doc_id"), rs.getString("title"),
                         rs.getString("doc_no"), rs.getString("chapter"), rs.getString("article_no"),
-                        rs.getString("item_no"), rs.getString("content"), rs.getBoolean("is_table"), 0.0),
+                        rs.getString("item_no"), rs.getString("content"), rs.getBoolean("is_table"), 0.0,
+                        rs.getString("parent_content")),
                 new Validity(rsDate(rs, "effective_from"), rsDate(rs, "effective_to"),
                         rsString(rs, "status"))));
 
@@ -171,7 +174,7 @@ public class Bm25Index {
 
     private static RetrievedClause withScore(RetrievedClause c, double score) {
         return new RetrievedClause(c.id(), c.docId(), c.docTitle(), c.docNo(), c.chapter(),
-                c.articleNo(), c.itemNo(), c.content(), c.table(), score);
+                c.articleNo(), c.itemNo(), c.content(), c.table(), score, c.parentContent());
     }
 
     private record Scored(RetrievedClause clause, double score) {
