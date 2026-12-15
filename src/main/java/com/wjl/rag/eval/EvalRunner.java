@@ -196,6 +196,7 @@ public class EvalRunner {
                 props.getLlm().getModel(), props.getEmbedding().getModel(),
                 props.getChunk().getMaxChars(),
                 props.getRetrieve().getHybrid().isEnabled(),
+                props.getRetrieve().getRerank().isEnabled(),
                 props.getRetrieve().getEffective().isEnabled(),
                 props.getRetrieve().getEffective().getAsOf(),
                 results);

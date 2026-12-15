@@ -2,9 +2,11 @@ package com.wjl.rag.repo;
 
 import com.wjl.rag.ingest.ClauseBlock;
 import com.wjl.rag.infra.Vectors;
+import java.sql.PreparedStatement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -18,10 +20,27 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ClauseRepository {
 
-    private static final String UPSERT = """
+    /**
+     * 批量 upsert：一条 SQL 写入整篇文档的全部条款块。
+     *
+     * <p>以前是逐条 INSERT…RETURNING，一次导入 60 块 = 60 次数据库往返。
+     * 现在用 {@code unnest} 把 7 个数组拆成行，一次往返写完；id 另查一次按
+     * order_index 取回（ON CONFLICT DO UPDATE 不会改变已有行的 id，所以映射稳定）。
+     */
+    private static final String UPSERT_BATCH = """
             INSERT INTO kb_clause (doc_id, chapter, article_no, item_no, order_index,
                                    content, is_table, embedding)
-            VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS vector))
+            SELECT ?, t.chapter, t.article_no, t.item_no, t.order_index,
+                   t.content, t.is_table, t.embedding::vector
+            FROM unnest(
+                CAST(? AS text[]),
+                CAST(? AS text[]),
+                CAST(? AS text[]),
+                CAST(? AS int[]),
+                CAST(? AS text[]),
+                CAST(? AS boolean[]),
+                CAST(? AS text[])
+            ) AS t(chapter, article_no, item_no, order_index, content, is_table, embedding)
             ON CONFLICT (doc_id, order_index) DO UPDATE SET
                 chapter    = EXCLUDED.chapter,
                 article_no = EXCLUDED.article_no,
@@ -30,7 +49,6 @@ public class ClauseRepository {
                 is_table   = EXCLUDED.is_table,
                 embedding  = EXCLUDED.embedding,
                 parent_id  = NULL
-            RETURNING id
             """;
 
     private final JdbcTemplate jdbc;
@@ -47,25 +65,55 @@ public class ClauseRepository {
         if (blocks.size() != vectors.size()) {
             throw new IllegalStateException("条款数与向量数不一致：" + blocks.size() + " vs " + vectors.size());
         }
-        long[] ids = new long[blocks.size()];
-        for (int i = 0; i < blocks.size(); i++) {
-            ClauseBlock block = blocks.get(i);
-            String literal = Vectors.toLiteral(vectors.get(i));
-            Long id = jdbc.queryForObject(UPSERT, Long.class,
-                    docId,
-                    block.chapter(),
-                    block.articleNo(),
-                    block.itemNo(),
-                    i + 1,
-                    block.content(),
-                    block.table(),
-                    literal);
-            if (id == null) {
-                throw new IllegalStateException("条款写入未返回 id：order_index=" + (i + 1));
-            }
-            ids[i] = id;
+        if (blocks.isEmpty()) {
+            return new long[0];
         }
-        return ids;
+        int n = blocks.size();
+        String[] chapters = new String[n];
+        String[] articleNos = new String[n];
+        String[] itemNos = new String[n];
+        Integer[] orderIndexes = new Integer[n];
+        String[] contents = new String[n];
+        Boolean[] isTables = new Boolean[n];
+        String[] embeddingLiterals = new String[n];
+
+        for (int i = 0; i < n; i++) {
+            ClauseBlock block = blocks.get(i);
+            chapters[i] = block.chapter();
+            articleNos[i] = block.articleNo();
+            itemNos[i] = block.itemNo();
+            orderIndexes[i] = i + 1;
+            contents[i] = block.content();
+            isTables[i] = block.table();
+            embeddingLiterals[i] = Vectors.toLiteral(vectors.get(i));
+        }
+
+        jdbc.execute((ConnectionCallback<Void>) conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(UPSERT_BATCH)) {
+                ps.setLong(1, docId);
+                ps.setArray(2, conn.createArrayOf("text", chapters));
+                ps.setArray(3, conn.createArrayOf("text", articleNos));
+                ps.setArray(4, conn.createArrayOf("text", itemNos));
+                ps.setArray(5, conn.createArrayOf("int4", orderIndexes));
+                ps.setArray(6, conn.createArrayOf("text", contents));
+                ps.setArray(7, conn.createArrayOf("bool", isTables));
+                ps.setArray(8, conn.createArrayOf("text", embeddingLiterals));
+                ps.executeUpdate();
+            }
+            return null;
+        });
+
+        List<Long> ids = jdbc.queryForList(
+                "SELECT id FROM kb_clause WHERE doc_id = ? AND order_index <= ? ORDER BY order_index",
+                Long.class, docId, n);
+        if (ids.size() != n) {
+            throw new IllegalStateException("条款写入后 id 数量不符：" + ids.size() + " vs " + n);
+        }
+        long[] result = new long[n];
+        for (int i = 0; i < n; i++) {
+            result[i] = ids.get(i);
+        }
+        return result;
     }
 
     public void linkParents(long[] ids, List<ClauseBlock> blocks) {

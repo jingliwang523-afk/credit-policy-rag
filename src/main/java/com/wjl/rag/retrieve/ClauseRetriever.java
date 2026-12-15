@@ -65,48 +65,54 @@ public class ClauseRetriever {
     private final JdbcTemplate jdbc;
     private final Bm25Index bm25;
     private final EffectivePolicy effectivePolicy;
+    private final Reranker reranker;
     private final RagProperties props;
 
     public ClauseRetriever(JdbcTemplate jdbc, Bm25Index bm25, EffectivePolicy effectivePolicy,
-                           RagProperties props) {
+                           Reranker reranker, RagProperties props) {
         this.jdbc = jdbc;
         this.bm25 = bm25;
         this.effectivePolicy = effectivePolicy;
+        this.reranker = reranker;
         this.props = props;
     }
 
-    public List<RetrievedClause> retrieve(String question, float[] queryVector, Integer topKOverride) {
-        return retrieve(question, queryVector, topKOverride, null);
-    }
-
-    /**
-     * @param asOf 参考日；null 表示用配置的 as-of 或今天
-     */
     public List<RetrievedClause> retrieve(String question, float[] queryVector,
                                           Integer topKOverride, LocalDate asOf) {
         int topK = topKOverride == null ? props.getRetrieve().getTopK() : topKOverride;
         RagProperties.Retrieve.Hybrid hybrid = props.getRetrieve().getHybrid();
+        RagProperties.Retrieve.Rerank rerankCfg = props.getRetrieve().getRerank();
         boolean filter = effectivePolicy.enabled();
         LocalDate ref = effectivePolicy.referenceDate(asOf);
+        boolean rerankOn = rerankCfg.isEnabled() && reranker.available();
 
-        int perPath = hybrid.isEnabled() ? hybrid.getCandidates() : topK;
+        // 有 rerank 时，RRF 保留 20 条候选给它筛；没有 rerank 时直接取 topK
+        int fusionLimit = rerankOn ? rerankCfg.getCandidates() : topK;
+        int perPath = hybrid.isEnabled() ? hybrid.getCandidates() : Math.max(topK, fusionLimit);
+
         List<RetrievedClause> vectorHits = vectorSearch(Vectors.toLiteral(queryVector), perPath, filter, ref);
-
-        if (!hybrid.isEnabled()) {
-            List<RetrievedClause> filtered = applyMinScore(vectorHits);
-            log.debug("向量检索 top-{}（时效过滤={} 参考日={}）：{}",
-                    topK, filter, ref, filtered.stream().map(RetrievedClause::id).toList());
-            return filtered;
+        List<RetrievedClause> candidates;
+        if (hybrid.isEnabled()) {
+            List<RetrievedClause> bm25Hits = bm25.search(question, perPath, ref, filter);
+            candidates = fuse(vectorHits, bm25Hits, fusionLimit, hybrid.getRrfK());
+            log.debug("混合检索（时效过滤={} 参考日={}）：向量={} BM25={} 融合后={}",
+                    filter, ref,
+                    vectorHits.stream().map(RetrievedClause::id).toList(),
+                    bm25Hits.stream().map(RetrievedClause::id).toList(),
+                    candidates.stream().map(RetrievedClause::id).toList());
+        } else {
+            candidates = applyMinScore(vectorHits).stream().limit(fusionLimit).toList();
+            log.debug("纯向量检索（时效过滤={} 参考日={}）：{}",
+                    filter, ref, candidates.stream().map(RetrievedClause::id).toList());
         }
 
-        List<RetrievedClause> bm25Hits = bm25.search(question, perPath, ref, filter);
-        List<RetrievedClause> fused = fuse(vectorHits, bm25Hits, topK, hybrid.getRrfK());
-        log.debug("混合检索 top-{}（时效过滤={} 参考日={}）：向量={} BM25={} 融合后={}",
-                topK, filter, ref,
-                vectorHits.stream().map(RetrievedClause::id).toList(),
-                bm25Hits.stream().map(RetrievedClause::id).toList(),
-                fused.stream().map(RetrievedClause::id).toList());
-        return fused;
+        if (rerankOn) {
+            List<RetrievedClause> reranked = reranker.rerank(question, candidates, topK, rerankCfg.getMinScore());
+            log.debug("Rerank 后 top-{}：{}（阈值 {}）", topK,
+                    reranked.stream().map(RetrievedClause::id).toList(), rerankCfg.getMinScore());
+            return reranked;
+        }
+        return candidates.stream().limit(topK).toList();
     }
 
     private List<RetrievedClause> vectorSearch(String literal, int limit, boolean filter, LocalDate ref) {

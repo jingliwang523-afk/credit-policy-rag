@@ -36,6 +36,7 @@ public record EvalReport(int total,
                          String embeddingModel,
                          int chunkMaxChars,
                          boolean hybrid,
+                         boolean rerank,
                          boolean effectiveFilter,
                          String effectiveAsOf,
                          List<CaseResult> cases) {

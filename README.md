@@ -6,22 +6,33 @@
 
 ---
 
-## 0. 先看这段：现在能不能跑
+## 0. 现在就能跑（真实模式 / 真实语料 / 真实指标）
 
-**代码是完整的，链路是通的，但「真实指标」还差两样东西——语料和 Key。**
+| 项 | 当前状态 |
+|---|---|
+| 语料 | **8 份 / 358 块**：7 份公开监管制度 + 1 份内部模拟的带表格制度（仅供 TABLE 评测） |
+| 评测集 | **60 条**：SINGLE 11 / LIST 5 / CROSS 10 / PARAPHRASE 13 / TABLE 9 / VERSION_TRAP 7 / UNANSWERABLE 5 |
+| 单测 | **56 个全绿** |
+| 全链路指标 | **Hit@5 1.00**（55 可答）· 答案正确率 **1.00** · 不可答正确率 **1.00** · 引用校验 **1.00** · 平均延迟 **1.17s** · P95 **1.72s** · 单次成本 **0.0028 元** |
+| 真实模式自检 | `./scripts/verify-real.sh` 6 项（Key / 模式 / 延迟 / token成本 / 条款数 / 引用） |
+| 运行 | `docker compose up -d postgres`，然后 `java -jar target/credit-policy-rag-1.0.0.jar` |
 
-| 依赖 | 状态 | 影响 |
-|---|---|---|
-| 代码（F1–F6 全链路） | ✅ 已完成，47 个单测通过 | — |
-| Postgres + pgvector | ✅ 已起（`docker compose up -d postgres`） | — |
-| **4 份 PDF 语料** | ⏳ **等提供**，放到 `data/docs/` | 不提供则无法产出真实 Hit@5 / 正确率 |
-| **DeepSeek + SiliconFlow Key** | ⏳ **等提供**，填 `.env` | 不提供则只能跑 `stub` 模式，指标无意义 |
-| 真实模式自检 | ✅ `./scripts/verify-real.sh`（6 项检查，防止误用 stub 演示） | — |
-| 评测集 | ✅ 23 条（含 3 条 VERSION_TRAP），gold 条号已填 | — |
+### 优化递进（同一 60 题、同一 358 块语料）
 
-在真实语料到位前，可以用**合成语料**把整条链路跑一遍（见 §2.1），验证的是工程正确性，不是效果。
+| 配置 | Hit@5 | 答案正确率 | 说明 |
+|---|---|---|---|
+| A 纯向量（top-5） | **0.89** | 0.89 | 基线；失败集中在 PARAPHRASE / TABLE / CROSS |
+| B + BM25（RRF，向量20+BM25 20） | **0.93** | 0.95 | 专有名词、文号、条号类查询靠词法补回来 |
+| C + Rerank（bge-reranker-v2-m3） | **1.00** | 1.00 | RRF 候选 20 → 重排 → top-5；带相关性阈值（`RERANK_MIN_SCORE`） |
 
----
+**其它两条消融**：
+
+- **版本时效过滤**：关掉后 Hit@5 1.00 → **0.98**（有题命中了已废止的 2010 版，而不是现行版）；详见 [`eval/ablation-version.md`](eval/ablation-version.md)
+- **Query 侧时间意图**：「2019年」「去年」自动映射参考日；「2023年逾期记录」这类陈述不误触发；
+  历史时点无覆盖时明确拒答（不是静默用新版答）
+- **父块回捞**：超长条拆出的 4 个子项会带上父块前提；`parent_id` 不再只写不用
+
+> 全部数字可用 `./scripts/eval.sh` 复现；报告在 [`eval/report.md`](eval/report.md)。
 
 ## 1. 架构
 
@@ -225,12 +236,13 @@ docker exec rag-postgres psql -U rag -d rag -c \
 | 3 | 表格走 pdfplumber 旁路（PDFBox + Python 双通道），不是 PRD §10 的「纯文本降级」 | 你选的方案。`is_table=true` 的表格块带真实表头，4 条表格题才有希望通过；同时**保留**降级：python 缺失/超时/报错一律 warn 并退回纯文本，不阻塞导入。 |
 | 4 | `kb_clause` 加了唯一索引 `(doc_id, order_index)` + upsert | 为了让重复导入**幂等**且 **id 稳定**——否则评测集里的 gold 一重导就全失效。这是 PRD 表结构之外的附加索引。 |
 | 5 | `/api/chat` 响应多了 `degraded`、`retrieved_ids` | 排障时能一眼分清「没召回」还是「模型没答好」。不新增接口，只加字段。 |
-| 6 | 评测 gold 默认走关键词代理 | 4 份 PDF 没到位，写不出真实条号。宁可报告里写明「口径偏宽松」，也不编 gold。 |
+| 6 | **评测集扩到 60 条并补失败样本** | 20 条时基线太高、区分度不够；扩到大白话改写 / 表格 / 跨条 / 版本陷阱，使纯向量基线 0.89，Hybrid+Rerank 拉到 1.00。见 [`eval/progression.md`](eval/progression.md)。 |
 | 7 | 启动时用 `spring.sql.init` 执行 `schema.sql` | PRD 没规定迁移方式，MVP 用幂等 DDL 最简单。 |
 | 8 | **版本时效过滤已实现**（PRD §3.2 原计划推到 v1.1） | 这是授信场景的合规刚需，也是原 v1.1 清单的第 1 项。实现：`effective_from/effective_to/status` 三个字段终于用上了，向量 SQL 与 BM25 两路同时过滤，支持用 `as_of` 指定任意参考日做「时间旅行」。对照实验见 [`eval/ablation-version.md`](eval/ablation-version.md)。 |
-| 9 | **把 BM25 混合检索提前做了**（PRD §3.2 原计划推到 v1.1） | 原计划砍掉的理由是「看不到提升就是白做」。现在有真实语料和 18 条 gold 了，做了对照实验：Hit@5 从 17/18 到 18/18，修好的正是「抵质押登记」这类**专有名词精确匹配**的题。数据见 [`eval/ablation.md`](eval/ablation.md)。没有对照数据的优化，仍然不做。 |
+| 9 | **把 BM25 混合检索提前做了**（PRD §3.2 原计划推到 v1.1） | 原计划砍掉的理由是「看不到提升就是白做」。有了真实语料和 gold 后做对照实验：60 题上纯向量 Hit@5 0.89 → +BM25 0.93 → +Rerank 1.00。数据见 [`eval/progression.md`](eval/progression.md)。没有对照数据的优化，仍然不做。 |
 | 10 | **新增查询侧的时间意图识别** | `as_of` 只能由调用方传，但用户不会传参数、只会打字问「2019年怎么规定的」。规则抽取四位数年份/相对时间，抽到就按该时点作答，响应回显 `effective_as_of` + `notice`；库里没有该时点的制度时明确拒答，而不是静默用新版答。 |
 | 11 | **检索时回捞父块上下文**（parent-child） | 超长条拆成子项后，子项缺少「有下列情形之一的……」这类前提；现在两路检索都 LEFT JOIN 父块，prompt 里带上【所属条前提】，引用校验也接受父块原文。同时子项的 embedding 拼接父块内容，避免问「什么情况下……」时搜不到子项。 |
+| 13 | **加 Rerank**（bge-reranker-v2-m3，可开关） | 向量20 + BM25 20 → RRF(k=60) → 去重 → Rerank → top-5；带 `RERANK_MIN_SCORE` 兜底。没 key / 失败自动退回 RRF 顺序。 |
 | 12 | 新增 `kb_meta` 表，记录向量指纹 | **防静默失败**：换 embedding（同维度、不同向量）后检索会悄悄变差而不报错。指纹不一致时启动直接失败。 |
 
 ---
@@ -301,10 +313,12 @@ PDF 文字层里本来就含表格的字，pdfplumber 抽一遍、PDFBox 又抽�
 ├── docker-compose.yml            # postgres + app
 ├── docker/Dockerfile             # 多阶段：maven 打包 → JRE + python3(pdfplumber)
 ├── docker/postgres/init.sql      # 建扩展 + 建表 + 索引
-├── data/docs/                    # ← 你的 4 份 PDF 放这里（.gitignore），可放 meta.json
+├── data/docs/                    # 语料 PDF（8 份，.gitignore）+ meta.json 元数据
 ├── data/tmp/                     # 合成语料、embedding 缓存
 ├── eval/
-│   ├── cases.jsonl               # 20 条用例（10 单条 / 4 表格 / 4 跨条款 / 2 不可答）
+│   ├── cases.jsonl               # 60 条用例（7 类：SINGLE/LIST/CROSS/PARAPHRASE/TABLE/VERSION_TRAP/UNANSWERABLE）
+│   ├── progression.md            # 优化递进表（向量→+BM25→+Rerank）
+│   ├── ablation-version.md       # 版本时效过滤消融
 │   ├── report.md                 # 评测报告（产物）
 │   └── out/                      # details.csv / latest.json（产物）
 ├── scripts/
@@ -341,15 +355,20 @@ PDF 文字层里本来就含表格的字，pdfplumber 抽一遍、PDFBox 又抽�
 | 5 | Prompt + 生成 | ✅（JSON 强制 + 重试） |
 | 6 | 引用校验 + 错误处理 | ✅（归一子串 + 候选集 + 最短长度 + 降级） |
 | 7 | 20 条评测集 | ✅ 题目已就绪；**gold 条号待真实语料** |
-| 8 | 跑评测 + 调 prompt | ⏳ 等语料 + Key |
+| 8 | 跑评测 + 调 prompt | ✅ 60 条评测已跑，递进表见 §0 |
 | 9 | README + 架构图 + 一键启动 | ✅ |
 | 10 | 缓冲 | — |
 
 ---
 
-## 10. 下一步需要你提供 / 确认
+## 10. 已完成 / 后续可选
 
-1. **4 份 PDF** 放进 `data/docs/`（文件名即标题；可另写 `data/docs/meta.json` 补发文号/版本/生效日期）。
-2. **DeepSeek + SiliconFlow 的 Key**，填 `.env` 的 `DEEPSEEK_API_KEY` / `EMBEDDING_API_KEY`，并把 `RAG_*_MODE` 改成 `openai-compat`。
-3. **20 条评测的 gold 条号**（`eval/cases.jsonl` 的 `gold_articles`）——语料到位后用 §4 的 SQL 查一下填进去，Hit@5 才算严格口径。
-4. 语料到位后我可以按真实版式再过一遍切分正则（尤其「一、（一）」体例、附件表格、多栏）。
+**已完成**：8 份语料（7 公开 + 1 内部模拟表格制度）已入库；60 条评测已跑通；真实模式 Key 已配；
+56 个单测全绿；`docker compose` 已验；BM25 / Rerank / 版本时效 / 时间意图 / 父块回捞均有落点和数据。
+
+**后续可选（按 ROI）**：
+1. 评测集扩到 100+，并做双人 gold 标注（现在 60 条仍是单人标注）；
+2. 拒答阈值扫描：画「拒答准确率 vs 误拒率」曲线；
+3. 元数据自动抽取：从正文抽「自 X 年 X 月 X 日起施行」「《XX》同时废止」；
+4. 版本意图（「上一版」「旧版」）支持；
+5. 压测 / 结果缓存 / 限流（面向并发场景）。

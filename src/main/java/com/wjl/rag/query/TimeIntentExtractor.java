@@ -57,6 +57,13 @@ public class TimeIntentExtractor {
     private static final Pattern THIS_YEAR = Pattern.compile("今年");
     private static final Pattern NOW = Pattern.compile("现行|当前|目前|现在|如今");
 
+    /**
+     * 制度/政策语境词。年份必须和这些词同现，才被认为是在问「某年当时的制度」，
+     * 否则「2023年逾期记录」这种只是在陈述一个年份，不能触发历史版本检索。
+     */
+    private static final Pattern POLICY_CONTEXT = Pattern.compile(
+            "规定|办法|政策|标准|施行|当时|制度|指引|通知|细则|条例|规则|生效|废止|修订|版本|监管|要求|适用");
+
     /** 版本词：不是日期，不能当时间处理，但要说清楚「本期不支持」 */
     private static final Pattern VERSION_WORD = Pattern.compile(
             "上一版|上一版本|旧版|老版|旧办法|原办法|修订前|废止前|被废止|历史版本");
@@ -84,7 +91,7 @@ public class TimeIntentExtractor {
         }
         boolean versionKeyword = VERSION_WORD.matcher(question).find();
 
-        // 1) 绝对年份：可能有多个，取最早出现的那个并标记歧义
+        // 1) 绝对年份：先收集全部（用于歧义判断），再挑第一个「像时间状语」的
         Set<Integer> years = new LinkedHashSet<>();
         Matcher abs = ABSOLUTE_YEAR.matcher(question);
         String evidence = null;
@@ -93,7 +100,7 @@ public class TimeIntentExtractor {
         while (abs.find()) {
             int y = Integer.parseInt(abs.group(1));
             years.add(y);
-            if (firstYear == null) {
+            if (firstYear == null && isTimeReference(question, abs.end())) {
                 firstYear = y;
                 firstMonth = abs.group(2) == null ? null : Integer.parseInt(abs.group(2));
                 evidence = abs.group();
@@ -140,6 +147,29 @@ public class TimeIntentExtractor {
             }
         }
         return TimeIntent.none();
+    }
+
+    /**
+     * 年份要算「时间意图」，必须要么后面紧跟停顿/句末（独立的时间状语），
+     * 要么后面一小段出现制度语境词，要么是「相比/对比/和/与」这种比较表达式。
+     *
+     * <p>为什么：不加这个校验时「2023年逾期记录会影响授信吗」会被当成
+     * 「查 2023 年有效的制度」——年份只是被陈述的事实，不是检索时点。
+     */
+    private boolean isTimeReference(String question, int matchEnd) {
+        if (matchEnd >= question.length()) {
+            return true;
+        }
+        char next = question.charAt(matchEnd);
+        if ("，,、；;：:？?！! \n".indexOf(next) >= 0) {
+            return true;
+        }
+        String tail = question.substring(matchEnd, Math.min(question.length(), matchEnd + 15));
+        if (POLICY_CONTEXT.matcher(tail).find()) {
+            return true;
+        }
+        String cmp = question.substring(matchEnd, Math.min(question.length(), matchEnd + 2));
+        return cmp.startsWith("相比") || cmp.startsWith("对比") || cmp.startsWith("和") || cmp.startsWith("与");
     }
 
     public LocalDate today() {

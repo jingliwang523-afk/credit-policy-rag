@@ -49,8 +49,6 @@ public class DocumentMetaResolver {
 
     private final RagProperties props;
     private final ObjectMapper mapper;
-    private volatile Map<String, JsonNode> overrides;
-
     public DocumentMetaResolver(RagProperties props, ObjectMapper mapper) {
         this.props = props;
         this.mapper = mapper;
@@ -95,31 +93,27 @@ public class DocumentMetaResolver {
         return map.get(key);
     }
 
+    /**
+     * 每次读取都重新加载 meta.json。
+     *
+     * <p>以前的版本把结果缓存在字段里、永不失效——导入过程中改了生效日期或补了条目，
+     * 后续导入仍然用旧映射（甚至进程不重启就一直错）。元数据文件很小，重读成本可以忽略。
+     */
     private Map<String, JsonNode> overrides() {
-        Map<String, JsonNode> local = overrides;
-        if (local != null) {
-            return local;
+        Map<String, JsonNode> loaded = new HashMap<>();
+        String inline = props.getIngest().getMetaOverrides();
+        if (inline != null && !inline.isBlank()) {
+            merge(loaded, inline, "DOC_META_OVERRIDES");
         }
-        synchronized (this) {
-            if (overrides != null) {
-                return overrides;
+        Path file = Path.of(props.getIngest().getDocsDir()).resolve("meta.json");
+        if (Files.isRegularFile(file)) {
+            try {
+                merge(loaded, Files.readString(file), file.toString());
+            } catch (IOException e) {
+                log.warn("读取 meta.json 失败，忽略：{}", e.getMessage());
             }
-            Map<String, JsonNode> loaded = new HashMap<>();
-            String inline = props.getIngest().getMetaOverrides();
-            if (inline != null && !inline.isBlank()) {
-                merge(loaded, inline, "DOC_META_OVERRIDES");
-            }
-            Path file = Path.of(props.getIngest().getDocsDir()).resolve("meta.json");
-            if (Files.isRegularFile(file)) {
-                try {
-                    merge(loaded, Files.readString(file), file.toString());
-                } catch (IOException e) {
-                    log.warn("读取 meta.json 失败，忽略：{}", e.getMessage());
-                }
-            }
-            overrides = loaded;
-            return loaded;
         }
+        return loaded;
     }
 
     private void merge(Map<String, JsonNode> target, String json, String source) {

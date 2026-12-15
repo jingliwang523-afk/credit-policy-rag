@@ -78,8 +78,11 @@ public class Bm25Index {
 
         for (Loaded item : loaded) {
             RetrievedClause clause = item.clause();
-            // 索引文本带上章和条号：问「第三十三条」时能直接命中
-            String indexText = (clause.chapter() == null ? "" : clause.chapter() + " ")
+            // 索引文本带上「文件名 + 文号 + 章 + 条号」：问「银监发〔2017〕16号」或
+            // 「第三十三条」时走词法精确命中——这正是 BM25 相对向量检索的价值
+            String indexText = (clause.docTitle() == null ? "" : clause.docTitle() + " ")
+                    + (clause.docNo() == null ? "" : clause.docNo() + " ")
+                    + (clause.chapter() == null ? "" : clause.chapter() + " ")
                     + (clause.articleNo() == null ? "" : clause.articleNo() + " ")
                     + (clause.content() == null ? "" : clause.content());
             List<String> terms = Bm25Tokenizer.tokenize(indexText);

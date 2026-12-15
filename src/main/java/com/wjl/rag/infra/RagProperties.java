@@ -66,6 +66,7 @@ public class RagProperties {
         private double minScore = 0.0;
         private Hybrid hybrid = new Hybrid();
         private Effective effective = new Effective();
+        private Rerank rerank = new Rerank();
         public int getTopK() { return topK; }
         public void setTopK(int topK) { this.topK = topK; }
         public double getMinScore() { return minScore; }
@@ -74,6 +75,35 @@ public class RagProperties {
         public void setHybrid(Hybrid hybrid) { this.hybrid = hybrid; }
         public Effective getEffective() { return effective; }
         public void setEffective(Effective effective) { this.effective = effective; }
+        public Rerank getRerank() { return rerank; }
+        public void setRerank(Rerank rerank) { this.rerank = rerank; }
+
+        /** 重排（v1.1）：向量20 + BM25 20 → RRF 去重 → Rerank → top-5 */
+        public static class Rerank {
+            private boolean enabled = true;
+            private String baseUrl = "https://api.siliconflow.cn";
+            private String apiKey = "";
+            private String model = "BAAI/bge-reranker-v2-m3";
+            /** 送进 rerank 的候选数（RRF 之后取前 N 条） */
+            private int candidates = 20;
+            /** 相关性兜底阈值：relevance_score 低于它就不进 prompt */
+            private double minScore = 0.0;
+            private int timeoutSeconds = 30;
+            public boolean isEnabled() { return enabled; }
+            public void setEnabled(boolean enabled) { this.enabled = enabled; }
+            public String getBaseUrl() { return baseUrl; }
+            public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+            public String getApiKey() { return apiKey; }
+            public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+            public String getModel() { return model; }
+            public void setModel(String model) { this.model = model; }
+            public int getCandidates() { return candidates; }
+            public void setCandidates(int candidates) { this.candidates = candidates; }
+            public double getMinScore() { return minScore; }
+            public void setMinScore(double minScore) { this.minScore = minScore; }
+            public int getTimeoutSeconds() { return timeoutSeconds; }
+            public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
+        }
 
         /** 版本时效过滤（v1.1）：只召回在参考日有效的制度版本 */
         public static class Effective {

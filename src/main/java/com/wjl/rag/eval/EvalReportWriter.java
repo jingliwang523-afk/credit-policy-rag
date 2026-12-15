@@ -8,8 +8,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -44,8 +46,9 @@ public class EvalReportWriter {
         String nl = System.lineSeparator();
         StringBuilder sb = new StringBuilder();
         sb.append(nl).append("================ 授信政策 RAG · 评测结果 ================").append(nl);
-        sb.append(String.format(Locale.ROOT, "语料 %d 块 | top-%d | 检索=%s | 时效过滤=%s%s | max-chars=%d%n",
+        sb.append(String.format(Locale.ROOT, "语料 %d 块 | top-%d | 检索=%s | Rerank=%s | 时效过滤=%s%s | max-chars=%d%n",
                 r.clauseCount(), r.topK(), r.hybrid() ? "向量+BM25(RRF)" : "纯向量",
+                r.rerank() ? "开" : "关",
                 r.effectiveFilter() ? "开" : "关",
                 r.effectiveAsOf() == null || r.effectiveAsOf().isBlank() ? "" : "（参考日 " + r.effectiveAsOf() + "）",
                 r.chunkMaxChars()));
@@ -90,6 +93,7 @@ public class EvalReportWriter {
         sb.append("| 检索 | top-").append(r.topK()).append("，")
                 .append(r.hybrid() ? "pgvector 余弦 + BM25，RRF 融合（k=60）" : "pgvector 余弦（纯向量）")
                 .append(" |\n");
+        sb.append("| Rerank | ").append(r.rerank() ? "开启" : "**关闭**").append(" |\n");
         sb.append("| 版本时效过滤 | ")
                 .append(r.effectiveFilter() ? "开启" : "**关闭**")
                 .append(r.effectiveAsOf() == null || r.effectiveAsOf().isBlank() ? "（参考日=今天）"
@@ -119,7 +123,25 @@ public class EvalReportWriter {
                 .append(" 元**（合计 ").append(String.format(Locale.ROOT, "%.4f", r.totalCost()))
                 .append(" 元）\n\n");
 
-        sb.append("## 2. PRD §8 验收对照\n\n");
+        sb.append("## 1.5 按题型分组（看哪类题在拖后腿）\n\n");
+        sb.append("| 类别 | 题数 | Hit@5 | 答案正确率 | 平均延迟 ms |\n|---|---|---|---|---|\n");
+        Map<String, List<CaseResult>> byCategory = new LinkedHashMap<>();
+        for (CaseResult c : r.cases()) {
+            byCategory.computeIfAbsent(c.category(), k -> new java.util.ArrayList<>()).add(c);
+        }
+        for (Map.Entry<String, List<CaseResult>> e : byCategory.entrySet()) {
+            List<CaseResult> list = e.getValue();
+            long hitAnswered = list.stream().filter(c -> c.hit() != null).count();
+            long hitTrue = list.stream().filter(c -> Boolean.TRUE.equals(c.hit())).count();
+            long okTrue = list.stream().filter(CaseResult::answerOk).count();
+            double avgLatency = list.stream().mapToLong(CaseResult::latencyMs).average().orElse(0);
+            sb.append("| ").append(e.getKey()).append(" | ").append(list.size())
+                    .append(" | ").append(hitAnswered == 0 ? "-" :
+                            fmt((double) hitTrue / hitAnswered))
+                    .append(" | ").append(fmt((double) okTrue / list.size()))
+                    .append(" | ").append(Math.round(avgLatency)).append(" |\n");
+        }
+        sb.append("\n## 2. PRD §8 验收对照\n\n");
         sb.append("| 验收项 | 实测 | 结论 |\n|---|---|---|\n");
         sb.append(row("条款块 ≥ 250", String.valueOf(r.clauseCount()), r.clauseCount() >= 250));
         sb.append(row("Hit@5 ≥ 0.80", fmt(r.hitAt5()), r.hitAt5() >= 0.80));

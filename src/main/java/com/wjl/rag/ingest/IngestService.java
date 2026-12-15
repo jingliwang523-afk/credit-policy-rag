@@ -14,7 +14,9 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * F1+F2+F3 的入库编排：解析 → 合并表格 → 切分 → 向量化 → 写库。
@@ -42,6 +44,8 @@ public class IngestService {
     private final EmbeddingModel embeddingModel;
     private final EmbeddingGuard embeddingGuard;
     private final com.wjl.rag.retrieve.Bm25Index bm25Index;
+    /** 通过它调用自己，才能走 Spring 代理——否则 @Transactional 在内部调用时根本不生效 */
+    private final ObjectProvider<IngestService> selfProvider;
     private final com.wjl.rag.infra.RagProperties props;
 
     public IngestService(PdfParser pdfParser,
@@ -53,6 +57,7 @@ public class IngestService {
                          EmbeddingModel embeddingModel,
                          EmbeddingGuard embeddingGuard,
                          com.wjl.rag.retrieve.Bm25Index bm25Index,
+                         ObjectProvider<IngestService> selfProvider,
                          com.wjl.rag.infra.RagProperties props) {
         this.pdfParser = pdfParser;
         this.tableExtractor = tableExtractor;
@@ -63,6 +68,7 @@ public class IngestService {
         this.embeddingModel = embeddingModel;
         this.embeddingGuard = embeddingGuard;
         this.bm25Index = bm25Index;
+        this.selfProvider = selfProvider;
         this.props = props;
     }
 
@@ -86,20 +92,36 @@ public class IngestService {
         }
 
         List<DocImport> results = new ArrayList<>();
+        List<String> failures = new ArrayList<>();
         for (Path pdf : pdfs) {
             try {
-                results.add(importOne(pdf));
-            } catch (RagException e) {
-                // 单份失败不拖垮整批：其余文件继续，最后把失败清单抛给调用方
+                // 走代理调用，每份文件一个独立事务：失败回滚只影响它自己
+                results.add(selfProvider.getObject().importOne(pdf));
+            } catch (RuntimeException e) {
+                // 单份失败不拖垮整批：其余文件继续，失败清单随结果返回
                 log.error("导入失败：{} → {}", pdf.getFileName(), e.getMessage());
-                throw e;
+                failures.add(pdf.getFileName() + "：" + e.getMessage());
             }
         }
+        // 事务已提交（importOne 返回即提交），此时重建 BM25 索引才拿得到新数据
+        if (!results.isEmpty()) {
+            bm25Index.rebuild();
+        }
+        if (results.isEmpty()) {
+            throw new RagException("IMPORT_ALL_FAILED", "全部导入失败：" + String.join("；", failures));
+        }
         int total = results.stream().mapToInt(DocImport::clauses).sum();
-        log.info("导入完成：{} 份文件，{} 个条款块", results.size(), total);
-        return new ImportResult(results.size(), total, results);
+        log.info("导入完成：{} 份成功 / {} 份失败，共 {} 个条款块", results.size(), failures.size(), total);
+        return new ImportResult(results.size(), total, results, failures);
     }
 
+    /**
+     * 单份文件的导入（解析 + 向量化 + 写库），DB 写入在一个事务里。
+     *
+     * <p>BM25 重建<b>不在这里</b>：它是内存索引，必须在事务提交之后重建，
+     * 否则会读到未提交的数据；调用方 {@link #importDirectory} 在本方法返回后统一重建。
+     */
+    @Transactional
     public DocImport importOne(Path pdf) {
         long started = System.currentTimeMillis();
         ParsedDoc parsed = pdfParser.parse(pdf);
@@ -140,8 +162,6 @@ public class IngestService {
         int removed = clauseRepository.deleteFrom(docId, blocks.size() + 1);
         // 记录这批向量是谁生成的，供查询前校验（换 embedding 不同源时直接失败）
         embeddingGuard.stamp();
-        // BM25 是内存索引，导入后必须重建，否则检索用的是旧语料
-        bm25Index.rebuild();
 
         long tablesCount = blocks.stream().filter(ClauseBlock::table).count();
         log.info("导入 {}：{} 页 → {} 块（表格 {}，清理尾部 {}），耗时 {}ms",

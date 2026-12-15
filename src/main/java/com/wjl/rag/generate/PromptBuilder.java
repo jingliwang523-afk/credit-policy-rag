@@ -80,7 +80,9 @@ public class PromptBuilder {
         sb.append("【问题】\n").append(question).append("\n\n【可用条款】\n");
         for (RetrievedClause c : used) {
             sb.append("【条款 ").append(c.id()).append("】《")
-                    .append(c.docTitle() == null ? "未知文件" : c.docTitle()).append("》 ")
+                    .append(c.docTitle() == null ? "未知文件" : c.docTitle())
+                    .append(c.docNo() == null || c.docNo().isBlank() ? "" : "（" + c.docNo() + "）")
+                    .append("》 ")
                     .append(c.articleNo() == null ? "" : c.articleNo())
                     .append(c.table() ? "（表格）" : "")
                     .append('\n');

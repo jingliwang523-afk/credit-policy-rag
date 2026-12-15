@@ -77,4 +77,33 @@ class TimeIntentExtractorTest {
         assertThat(TimeIntentExtractor.toNumber("二十五")).isEqualTo(25);
         assertThat(TimeIntentExtractor.toNumber("3")).isEqualTo(3);
     }
+
+    @Test
+    @DisplayName("「2023年逾期记录」不是时间意图——年份只是被陈述的事实，不能拿来切历史版本")
+    void yearInFactualStatementIsNotTimeIntent() {
+        TimeIntent i = extractor.extract("2023年逾期记录会影响本次授信额度吗？", TODAY);
+        assertThat(i.asOf()).isNull();
+        assertThat(i.source()).isEqualTo(TimeIntent.Source.NONE);
+    }
+
+    @Test
+    @DisplayName("「2022年5月的逾期记录」同样不触发")
+    void yearMonthInFactualStatementDoesNotTrigger() {
+        TimeIntent i = extractor.extract("客户2022年5月的逾期记录算不算重大不良？", TODAY);
+        assertThat(i.asOf()).isNull();
+    }
+
+    @Test
+    @DisplayName("年份后跟制度语境词仍要触发：2019年施行的办法")
+    void yearWithPolicyContextTriggers() {
+        TimeIntent i = extractor.extract("2019年施行的流动资金贷款规定是什么？", TODAY);
+        assertThat(i.asOf()).isEqualTo(LocalDate.of(2019, 12, 31));
+    }
+
+    @Test
+    @DisplayName("年份后跟逗号（独立时间状语）要触发")
+    void yearWithCommaTriggers() {
+        TimeIntent i = extractor.extract("2019年，流动资金贷款期限怎么规定？", TODAY);
+        assertThat(i.asOf()).isEqualTo(LocalDate.of(2019, 12, 31));
+    }
 }
