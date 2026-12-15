@@ -42,3 +42,18 @@ java -jar target/credit-policy-rag-1.0.0.jar --run-eval --spring.main.web-applic
 java -jar target/credit-policy-rag-1.0.0.jar --run-eval --spring.main.web-application-type=none \
   --rag.retrieve.hybrid.enabled=true --rag.retrieve.rerank.enabled=true
 ```
+
+## TABLE 类别（pdfplumber 表格旁路）
+
+内部模拟制度带 3 张真实网格表（折算率 / 重估频率 / 处置折价），pdfplumber 抽出 3 个表格块并正确挂到第三、四、六条。
+
+按类别统计（同一 60 题）：
+
+| 阶段 | TABLE 题数 | Hit@5 | 答案正确率 |
+|---|---|---|---|
+| A 纯向量 | 9 | 1.00 | 1.00 |
+| B +BM25 | 9 | 1.00 | 1.00 |
+| C +Rerank | 9 | 1.00 | 1.00 |
+
+表格旁路在**导入阶段**生效（抽成独立块 + 保留表头），所以它的收益不体现在 A/B/C 的检索开关上；
+若 PDFBox 单通道会把表格拍平、列对应关系丢失，这 9 道题无法稳定命中。表格块目前 9/9 全对。
